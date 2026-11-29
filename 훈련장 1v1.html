@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 113; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 114; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1136,16 +1136,16 @@ const ENV = null;
   const geo = new THREE.SphereGeometry(1500, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sunDir: { value: sun.position.clone().normalize() }, dark: { value: 0 } },
+    uniforms: { sunDir: { value: sun.position.clone().normalize() }, dark: { value: 0 }, darkCol: { value: new THREE.Vector3(0.07, 0.08, 0.11) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader: `varying vec3 vP; uniform vec3 sunDir; uniform float dark;
+    fragmentShader: `varying vec3 vP; uniform vec3 sunDir; uniform float dark; uniform vec3 darkCol;
       void main(){ float h = vP.y;
         vec3 top = vec3(0.36,0.55,0.80), mid = vec3(0.70,0.80,0.89), hor = vec3(0.86,0.88,0.87);
         vec3 c = mix(hor, mid, smoothstep(0.0,0.18,h)); c = mix(c, top, smoothstep(0.18,0.75,h));
         if (h < 0.0) c = mix(hor, vec3(0.62,0.62,0.58), smoothstep(0.0,-0.2,h));
         float s = max(dot(normalize(vP), sunDir), 0.0);
         c += vec3(1.0,0.9,0.7) * (pow(s, 900.0)*3.0 + pow(s, 12.0)*0.18);
-        c = mix(c, vec3(0.07,0.08,0.11) + vec3(0.03,0.035,0.05)*smoothstep(0.3,0.0,abs(h)), dark);
+        c = mix(c, darkCol * (0.75 + 0.6 * smoothstep(0.35, 0.0, abs(h))) + vec3(0.03,0.035,0.05)*smoothstep(0.3,0.0,abs(h)), dark);
         gl_FragColor = vec4(c,1.0); }`,
   });
   const m = new THREE.Mesh(geo, mat); m.renderOrder = -10; m.frustumCulled = false;
@@ -1765,6 +1765,45 @@ const AU = (() => {
       tone(bus, t, 2.2, 70, 18, 1.2); tone(bus, t, 1.4, 140, 40, 0.5, 'triangle');
       noise(bus, t, 0.6, 'lowpass', 500, 0.8, 0.9, 0.005); longNoise(bus, t + 0.1, 2.5, 'lowpass', 110, 0.8, 0.6, 0.2);
       [392, 466, 587, 784, 932].forEach((f, i) => tone(bus, t + 0.15 + i * 0.09, 1.4, f, f * 0.99, 0.1, 'sine'));
+    },
+    fireShot(pos, local, id) { // 지옥불 스킨 총소리: 쾅 + 화르륵 불붙는 소리 (총마다 다르게)
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      const Q = { m249: { b: 95, len: 0.22, roar: 0.25, cr: 3 }, sawed: { b: 70, len: 0.4, roar: 0.6, cr: 7 }, m24: { b: 60, len: 0.5, roar: 0.75, cr: 6 }, ace32: { b: 90, len: 0.26, roar: 0.3, cr: 4 }, uzi: { b: 120, len: 0.16, roar: 0.18, cr: 2 } }[id] || { b: 90, len: 0.26, roar: 0.3, cr: 4 };
+      tone(out, t, Q.len, Q.b * 1.6, Q.b * 0.5, v * 0.7);                                 // 쾅 (낮게)
+      noise(out, t, Q.len * 0.6, 'lowpass', 600, 0.8, v * 0.7, 0.002);
+      const w = longNoise(out, t + 0.01, Q.roar, 'bandpass', 900, 1.1, v * 0.55, 0.02);   // 화르륵 (불꽃이 확 퍼지는 소리)
+      if (w) { w.frequency.setValueAtTime(2600, t); w.frequency.exponentialRampToValueAtTime(380, t + Q.roar); }
+      for (let i = 0; i < Q.cr; i++) noise(out, t + 0.03 + i * rand(0.025, 0.06), rand(0.01, 0.025), 'bandpass', rand(1800, 5000), rand(4, 9), v * rand(0.3, 0.6)); // 타닥타닥
+    },
+    fireKill(n) { // 지옥불 처치 소리: 화악! 불붙는 소리 + 낮은 종소리 (킬마다 높아져요)
+      if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.122, Math.min(4, (n || 1) - 1));
+      const w = longNoise(out, t, 0.6, 'bandpass', 700, 1, 0.35, 0.03); if (w) { w.frequency.setValueAtTime(300, t); w.frequency.exponentialRampToValueAtTime(2400, t + 0.25); w.frequency.exponentialRampToValueAtTime(500, t + 0.6); }
+      [196, 247, 294].forEach((f, i) => tone(out, t + 0.05 + i * 0.07, 0.7, f * k * 2, f * k * 1.98, 0.13, 'triangle'));
+      tone(out, t, 0.5, 90 * k, 40, 0.4);
+    },
+    fireSwing(pos, local) { // 지옥불 카타나 휘두르기: 후오옥- 불꽃 바람
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.8 : 0.55) * s.vol;
+      const w = longNoise(out, t, 0.4, 'bandpass', 800, 1.4, v * 0.8, 0.03); if (w) { w.frequency.setValueAtTime(400, t); w.frequency.exponentialRampToValueAtTime(1800, t + 0.12); w.frequency.exponentialRampToValueAtTime(300, t + 0.38); }
+      for (let i = 0; i < 4; i++) noise(out, t + 0.05 + i * rand(0.03, 0.07), 0.02, 'bandpass', rand(2000, 5000), 6, v * 0.4);
+    },
+    fireCrackle(local) { // 자세히 보기: 총이 타는 타닥타닥 + 화르르
+      if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime;
+      longNoise(out, t, 0.5, 'bandpass', rand(500, 900), 0.9, 0.12, 0.1);
+      for (let i = 0; i < 3; i++) noise(out, t + rand(0, 0.4), rand(0.008, 0.02), 'bandpass', rand(1500, 6000), rand(5, 10), rand(0.08, 0.2));
+    },
+    fireStart(pos) { // 지옥불 마무리 모션: 땅이 울리는 우르릉 → (0.6초) 불기둥이 화르르르륵 솟구쳐 2.5초 타다가 사그라들어요
+      if (!ctx) return; const t = ctx.currentTime;
+      const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
+      const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = 0.45; bus.connect(send); send.connect(verb); }
+      const drive = ctx.createGain(); drive.gain.value = 1.6; const ws = ctx.createWaveShaper(); ws.curve = darkCurve(); const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; drive.connect(ws); ws.connect(lp); lp.connect(bus);
+      longNoise(drive, t, 1.0, 'lowpass', 90, 0.8, 0.8, 0.5); tone(drive, t, 1.2, 45, 30, 0.6);             // 땅이 울려요
+      const T = t + 0.6;
+      noise(bus, T, 0.5, 'lowpass', 500, 0.8, 1.1, 0.004); tone(drive, T, 1.4, 70, 22, 1.0);                 // 쾅 (불기둥이 솟을 때)
+      const r1 = longNoise(bus, T, 3.6, 'bandpass', 700, 0.6, 0.9, 0.08);                                      // 화르르르륵 (불이 세차게 타는 소리)
+      if (r1) { r1.frequency.setValueAtTime(2200, T); r1.frequency.exponentialRampToValueAtTime(800, T + 0.5); r1.frequency.linearRampToValueAtTime(600, T + 2.5); r1.frequency.exponentialRampToValueAtTime(220, T + 3.6); }
+      longNoise(bus, T + 0.05, 3.4, 'lowpass', 260, 0.7, 0.7, 0.2);                                            // 낮게 깔리는 불의 숨소리
+      longNoise(bus, T + 0.1, 3.0, 'highpass', 3500, 0.7, 0.12, 0.3);                                          // 쉬이익 (뜨거운 공기)
+      for (let i = 0; i < 40; i++) noise(bus, T + rand(0, 3.2), rand(0.008, 0.03), 'bandpass', rand(1200, 6000), rand(4, 10), rand(0.1, 0.35) * (1 - i / 50)); // 타닥타닥 불똥
     },
     preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
@@ -5163,7 +5202,7 @@ class Actor {
     if (this.pin || this.dead) return;
     if (this.mode === 'fist') { this.equip(this.cur); return; }
     this.mode = 'fist'; this.ads = false; this.reloadT = 0; this.burst = 0; this.boltT = 0; this.switchT = 0.3; this.punchCD = 0;
-    const km = makeKnifeModel(knifeSkinOf(this)); km.scale.setScalar(1.3); this.soldier.setGun(km); this.soldier.setArms('HG');
+    const km = makeKnifeModel(knifeSkinOf(this)); km.scale.setScalar(km.userData.katana ? 0.95 : 1.3); this.soldier.setGun(km); this.soldier.setArms('HG');
     if (this.onEquip) this.onEquip();
   }
   punch(kind) { // 단검 (발로란트처럼): 좌클릭 휘두르기(빠르고 약하게, 좌우 번갈아) / 우클릭 찌르기(느리고 세게)
@@ -5671,7 +5710,7 @@ function buildViewmodel() {
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
     const fist = buildVMHand(vmGlove, { r: 0.014 }); fist.rotation.set(Math.PI / 2, 0, -0.2); fist.position.set(0, 0, 0.028); hand.add(fist); // 칼 손잡이(앞뒤 방향)를 쥐어요
     hand.add(limbMesh(new V3(0, -0.02, 0.07), new V3(0.05, -0.2, 0.42), 0.034, 0.044, vmSleeve)); // 아래팔 (화면 아래로 빠져요)
-    const k = makeKnifeModel(skinFor('knife')); VM.knifeModel = k; k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
+    const k = makeKnifeModel(skinFor('knife')); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -5818,7 +5857,7 @@ function playerInput(dt) {
     if (isRevolver(p)) { // 리볼버: 쏘거나 무기를 바꿀 때까지 계속 돌아요. Y를 누를수록 더 빨리
       if (!(p.revSpin > 0)) { p.revSpin = 0; p.revT = 0; VM.revA = 0; }
       p.revSpin = Math.min(60, p.revSpin + 9); p.inspectT = 1e9; AU.click(0.12, 1600 + p.revSpin * 20);
-    } else p.inspectT = p.mode === 'fist' ? 2.6 : INSPECT_DUR;
+    } else p.inspectT = p.mode === 'fist' ? (VM.knifeModel && VM.knifeModel.userData.katana ? 3.2 : 2.6) : INSPECT_DUR;
   }
   if (p.inspectT > 0 && (INPUT.lmbPressed || INPUT.lmb || INPUT.rmb || INPUT.rmbPressed || p.reloadT > 0 || p.switchT > 0 || p.dead || p.mode === 'throw' || p.healT > 0 || (p.revSpin > 0 && !isRevolver(p)))) p.inspectT = 0;
   if (!(p.inspectT > 0)) p.revSpin = 0;
@@ -6000,6 +6039,13 @@ function updateViewmodel(dt, hsp) {
         km.position.set(-0.05 * w, 0.004 + 0.1 * w + bob * w, -0.04 * w);
         km.rotation.set(0.28 + smooth01(u) * Math.PI * 4 * w, Math.sin(u * Math.PI * 2) * 0.6 * w, Math.sin(u * Math.PI) * 0.5 * w);
         VM.knifeFloat = true;
+      } else if (VM.knifeModel && VM.knifeModel.userData.katana) { // 카타나 자세히 보기: 칼날을 세워 불타는 걸 보여 주고, 허공에 두 번 휘둘러요 (데미지 없음)
+        const D2 = 3.2, kk = clamp(1 - p.inspectT / D2, 0, 1), ww = smooth01(Math.min(1, kk / 0.12)) * (1 - smooth01(clamp((kk - 0.88) / 0.12, 0, 1)));
+        const show = smooth01(clamp((kk - 0.05) / 0.2, 0, 1)) * (1 - smooth01(clamp((kk - 0.42) / 0.08, 0, 1)));      // 칼날을 세워서 보여 주기
+        const s1 = clamp((kk - 0.48) / 0.12, 0, 1), s2 = clamp((kk - 0.66) / 0.12, 0, 1);                              // 휘두르기 두 번
+        const sw1 = Math.sin(s1 * Math.PI) * (s1 > 0 && s1 < 1 ? 1 : 0), sw2 = Math.sin(s2 * Math.PI) * (s2 > 0 && s2 < 1 ? 1 : 0);
+        x += -0.06 * show * ww + (lerp(0.15, -0.35, s1) * sw1) + (lerp(-0.3, 0.15, s2) * sw2); y += 0.08 * show * ww + 0.05 * sw1 - 0.04 * sw2; z += 0.04 * show * ww - 0.08 * (sw1 + sw2);
+        rx += 0.5 * show * ww; ry += 0.9 * show * ww + lerp(-0.6, 1.1, s1) * sw1 + lerp(1.0, -0.6, s2) * sw2; rz += 0.7 * show * ww - 0.9 * sw1 + 0.8 * sw2;
       } else { x -= 0.08 * w; y += 0.06 * w; z += 0.04 * w; ry += 0.9 * w; rz += 0.5 * w; rx += spin * w; }
     } else if (VM.knifeModel && VM.knifeModel.userData.bali) { const B = VM.knifeModel.userData.bali; B.hA.rotation.x = 0; B.hB.rotation.x = 0; if (VM.knifeFloat) { VM.knifeModel.position.set(0, 0.004, 0); VM.knifeModel.rotation.set(0.28, 0, 0); VM.knifeFloat = false; } }
     h.position.set(x, y, z); h.rotation.set(rx, ry, rz);
@@ -6730,7 +6776,7 @@ const HUD = {
     // 무기
     const w = p.w;
     if (p.mode === 'fist') {
-      UI('w-name', 'textContent', '단검'); UI('w-ammo', 'innerHTML', '<small>근접</small>'); UI('w-mode', 'textContent', '좌클릭 휘두르기 · 우클릭 찌르기 · X: 총');
+      UI('w-name', 'textContent', typeof skinFor === 'function' && skBase(skinFor('knife')) === 'fire' ? '카타나' : '단검'); UI('w-ammo', 'innerHTML', '<small>근접</small>'); UI('w-mode', 'textContent', '좌클릭 휘두르기 · 우클릭 찌르기 · X: 총');
     } else if (p.mode === 'throw') {
       UI('w-name', 'textContent', THROWABLES[p.throwType].name);
       UI('w-ammo', 'innerHTML', `${p.throwables[p.throwType]}<small>개</small>`);
@@ -8240,7 +8286,7 @@ function netRecv(m) {
       if (!m.d && r.dead && G.state === 'pre') { r.dead = false; r.soldier.deadT = 0; r.soldier.body.rotation.set(0, 0, 0); }
       r.helmet.lv = m.hl; r.helmet.dur = m.hd; r.vest.lv = m.vl; r.vest.dur = m.vd;
       if (r.soldier.vest.visible !== m.vl > 0 || r.soldier.helmet.visible !== m.hl > 0) r.soldier.setArmor(m.hl, m.vl);
-      if (m.m === 'f') { if (r.mode !== 'fist') { r.mode = 'fist'; const km = makeKnifeModel(r.knifeSk); km.scale.setScalar(1.3); r.soldier.setGun(km); r.soldier.setArms('HG'); } }
+      if (m.m === 'f') { if (r.mode !== 'fist') { r.mode = 'fist'; const km = makeKnifeModel(r.knifeSk); km.scale.setScalar(km.userData.katana ? 0.95 : 1.3); r.soldier.setGun(km); r.soldier.setArms('HG'); } }
       else if (m.m === 't') { if (r.mode !== 'throw' || r.throwType !== m.tt) { r.mode = 'throw'; r.throwType = m.tt; r.soldier.setGun(buildGrenadeModel(m.tt)); r.soldier.setArms('HG'); } }
       else if (r.weapons.length && (r.mode !== 'gun' || r.cur !== m.w)) { r.cur = clamp(m.w, 0, r.weapons.length - 1); r.mode = 'gun'; r.soldier.setGun(r.w.model); r.soldier.setArms(r.w.stats.cat); }
       r.reloadT = m.rl ? 1 - m.rl : 0; r.reloadDur = 1; // 장전 진행도 (상대 장전 동작도 맞게)
@@ -10163,9 +10209,11 @@ const _rf = new V3();
 const SKIN_DEFS = {
   bolt: { name: '번개', icon: '⚡', guns: ['aug', 'vector', 'kar98k', 'knife'], price: 40, col: '#8ff3ff' },
   void: { name: '블랙홀', icon: '◉', guns: ['awm', 's12k', 'sks', 'beryl', 'revolver', 'knife'], price: 40, col: '#c98bff' },
+  fire: { name: '지옥불', icon: '🔥', guns: ['m249', 'sawed', 'm24', 'ace32', 'uzi', 'knife'], price: 40, col: '#ff6a3a' },
 };
 const SKIN_ALIAS = { r1895: 'revolver', r45: 'revolver' }; // 리볼버 스킨은 R1895·R45 둘 다
-const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버' };
+const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버', m249: 'M249', sawed: '소드오프', m24: 'M24', ace32: 'ACE32', uzi: '마이크로 UZI' };
+function skinKnifeName(k) { return k === 'fire' ? '카타나' : '단검'; }
 function skinFits(sk, id) { const b = skBase(sk); return !!(b && SKIN_DEFS[b] && SKIN_DEFS[b].guns.includes(SKIN_ALIAS[id] || id)); }
 function applyKnifeSkin(g, sk) { // 단검: 번개 = 남색 손잡이 + 하늘색 칼날 / 블랙홀 = 검은 손잡이 + 보라빛 수정 칼날
   sk = sk || 'bolt'; const M = getSkinMats(sk);
@@ -10227,7 +10275,29 @@ function buildBalisong(sk) {
   g.userData.bali = { hA, hB, blade };
   return g;
 }
-function makeKnifeModel(sk) { // 스킨에 맞는 단검 모델 (블랙홀이면 발리송)
+// 지옥불 칼 = 긴 카타나: 살짝 휜 칼날, 둥근 코등이, 끈으로 감은 손잡이
+function buildKatana(sk) {
+  const M = getSkinMats(sk), g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
+  // 칼날: 7조각으로 살짝 위로 휘어요 (앞이 -z)
+  const N = 7, L = 0.62, z0 = -0.045;
+  for (let i = 0; i < N; i++) {
+    const k0 = i / N, k1 = (i + 1) / N, za = z0 - L * k0, zb = z0 - L * k1, ya = Math.pow(k0, 2) * 0.035, yb = Math.pow(k1, 2) * 0.035;
+    const len = Math.hypot(zb - za, yb - ya), w = 0.028 * (1 - k1 * 0.25), ang = Math.atan2(yb - ya, -(zb - za));
+    add(new THREE.BoxGeometry(0.0045, w, len + 0.002), M.energy, 0, (ya + yb) / 2, (za + zb) / 2, ang);            // 칼날 (빛나요)
+    add(new THREE.BoxGeometry(0.0058, 0.007, len + 0.002), M.base, 0, (ya + yb) / 2 + w * 0.42, (za + zb) / 2, ang); // 칼등 (검정)
+  }
+  add(new THREE.BoxGeometry(0.004, 0.02, 0.05), M.energy, 0, 0.034, z0 - L - 0.018, -0.55);                         // 칼끝
+  add(new THREE.BoxGeometry(0.009, 0.03, 0.018), M.accent, 0, 0, -0.038);                                            // 하바키
+  add(new THREE.CylinderGeometry(0.036, 0.036, 0.008, 24), M.mid, 0, 0, -0.03, Math.PI / 2);                        // 코등이 (둥근 손 보호대)
+  add(new THREE.BoxGeometry(0.022, 0.03, 0.24), M.base, 0, 0, 0.09);                                                  // 손잡이
+  for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.024, 0.032, 0.008), M.accent, 0, 0, -0.012 + i * 0.026, 0, 0, i % 2 ? 0.5 : -0.5); // 손잡이 감은 끈 (엇갈려요)
+  add(new THREE.BoxGeometry(0.026, 0.034, 0.014), M.mid, 0, 0, 0.215);                                               // 손잡이 끝 (카시라)
+  g.userData.katana = true;
+  return g;
+}
+function makeKnifeModel(sk) { // 스킨에 맞는 단검 모델 (블랙홀이면 발리송, 지옥불이면 카타나)
+  if (sk && skBase(sk) === 'fire') return buildKatana(sk);
   if (sk && skBase(sk) === 'void') return buildBalisong(sk);
   const k = buildKnifeModel(); if (sk) applyKnifeSkin(k, sk); return k;
 }
@@ -10333,16 +10403,55 @@ const SKIN_CH = {
     b: { name: '파랑', ui: '#6fb2ff', neb: [0.12, 0.35, 0.95], star: [0.85, 0.92, 1.0], c: ['160,200,255', '60,110,255', '0,20,90', '90,150,255', '30,60,200'], fan: [[0.05, 0.15, 0.5], [0.55, 0.8, 1.0]], line: 0xdce8ff, part: 0xb8d0ff, sky: 0x01030a, fog: 0x060c18, hemi: 0x8cb4ff, light: 0x4070ff, bg: '20,50,140',
       base: 0x05070e, baseE: 0x02040c, mid: 0x0a1222, midE: 0x040a20, acc: 0x0d1a36, accE: 0x081a44, en: 0x5a8ae0, enE: 0x2050e0 },
   },
+  fire: { // 지옥불: 어두운 빨강 + 검정 (크로마: 검정 · 하양 · 파랑)
+    '': { name: '빨강', ui: '#ff6a3a', flame: [1.0, 0.32, 0.04], hot: [1.0, 0.85, 0.35], base: 0x0b0303, baseE: 0x070101, mid: 0x2a0606, midE: 0x1a0202, acc: 0x420a06, accE: 0x3a0400, en: 0xff5a1a, enE: 0xff2a00,
+      c: ['255,240,180', '255,140,30', '200,30,5', '60,10,5'], sky: [0.36, 0.04, 0.02], skyBg: 0x200402, fog: 0x3a0804, hemi: 0xff6a3a, light: 0xff5a1a, cloud: [0.45, 0.08, 0.04], part: 0xffa040, tbg: '150,30,10' },
+    k: { name: '검정', ui: '#9a9a9a', flame: [0.42, 0.42, 0.46], hot: [0.9, 0.9, 0.95], base: 0x050505, baseE: 0x020202, mid: 0x111111, midE: 0x080808, acc: 0x1c1c1c, accE: 0x101010, en: 0x606068, enE: 0x30303a,
+      c: ['240,240,245', '140,140,150', '50,50,55', '10,10,12'], sky: [0.05, 0.05, 0.06], skyBg: 0x050506, fog: 0x0c0c0e, hemi: 0x9090a0, light: 0xc0c0d0, cloud: [0.08, 0.08, 0.09], part: 0xd0d0d8, tbg: '40,40,45' },
+    w: { name: '하양', ui: '#fff4dc', flame: [1.0, 0.92, 0.75], hot: [1.0, 1.0, 1.0], base: 0xb8b4ae, baseE: 0x1a1814, mid: 0xd6d2cc, midE: 0x22201c, acc: 0xe8e4de, accE: 0x2a2620, en: 0xfff2d0, enE: 0xffd890,
+      c: ['255,255,255', '255,240,200', '220,190,140', '120,100,80'], sky: [0.75, 0.7, 0.6], skyBg: 0xb0a898, fog: 0xc8c0b0, hemi: 0xfff0d8, light: 0xfff0d0, cloud: [0.9, 0.86, 0.8], part: 0xfff6e0, tbg: '170,160,140' },
+    b: { name: '파랑', ui: '#5ab0ff', flame: [0.15, 0.45, 1.0], hot: [0.75, 0.9, 1.0], base: 0x02040c, baseE: 0x010208, mid: 0x06102a, midE: 0x020818, acc: 0x0a1a44, accE: 0x041040, en: 0x3a8aff, enE: 0x1050ff,
+      c: ['220,240,255', '80,150,255', '10,40,200', '5,10,60'], sky: [0.03, 0.08, 0.35], skyBg: 0x020818, fog: 0x041030, hemi: 0x5a9aff, light: 0x3a7aff, cloud: [0.05, 0.12, 0.45], part: 0x80c0ff, tbg: '20,50,160' },
+  },
 };
-const CHROMA_PRICE = 20; // 크로마 하나 20포인트 (기본 색은 공짜)
+const CHROMA_PRICE = 5; // 크로마 하나 5포인트 (기본 색은 공짜)
 function chromaOwned(s, key, c) { return !c || s.chOwn.includes(key + '|' + c); }
 function skBase(sk) { return sk ? String(sk).split('-')[0] : sk; }
 function skCh(sk) { return sk && String(sk).includes('-') ? String(sk).split('-')[1] : ''; }
 function skPal(sk) { const b = SKIN_CH[skBase(sk)] || SKIN_CH.bolt; return b[skCh(sk)] || b['']; }
+// 지옥불: 위로 일렁이며 타오르는 불꽃 무늬 + 불똥 (셰이더)
+function fireFlowMat(m, amt, c1, c2) {
+  const C1 = new THREE.Vector3(...(c1 || [1, 0.32, 0.04])), C2 = new THREE.Vector3(...(c2 || [1, 0.85, 0.35]));
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = SK_FLOW.uT; sh.uniforms.uAmt = { value: amt }; sh.uniforms.uC1 = { value: C1 }; sh.uniforms.uC2 = { value: C2 };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gpos;\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = gpos;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform float uAmt; uniform vec3 uC1; uniform vec3 uC2; varying vec3 vG;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float fl = sin(vG.y * 55.0 - uT * 3.2 + sin(vG.z * 38.0 + uT * 1.1) * 1.8 + sin(vG.x * 90.0) * 0.6) * 0.5 + 0.5;
+        float fl2 = sin(vG.y * 32.0 - uT * 2.1 + sin(vG.z * 21.0 - uT * 0.7) * 2.4) * 0.5 + 0.5;
+        float flame = pow(fl * fl2, 2.5) * smoothstep(-0.12, 0.08, vG.y + sin(vG.z * 25.0 + uT) * 0.03);
+        vec3 cell = floor(vG * 140.0 + vec3(0.0, -uT * 2.0, 0.0)); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float ember = step(0.988, h) * (0.5 + 0.5 * sin(uT * 7.0 + h * 50.0));
+        totalEmissiveRadiance += (uC1 * flame * 1.1 + uC2 * pow(flame, 3.0) * 0.8 + uC2 * ember * 0.9) * uAmt;`);
+  };
+  m.customProgramCacheKey = () => 'skfire' + amt;
+  return m;
+}
 const SKMC = {};
 function getSkinMats(sk) {
   if (SKMC[sk]) return SKMC[sk];
-  const b = skBase(sk), P = skPal(sk), src = b === 'void' ? SKMV : SKM;
+  const b = skBase(sk), P = skPal(sk);
+  if (b === 'fire') { // 지옥불 재질 (크로마 색마다 따로)
+    const M = {
+      base: new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.55, metalness: 0.6, emissive: P.baseE, emissiveIntensity: 0.6 }),
+      mid: new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.45, metalness: 0.6, emissive: P.midE, emissiveIntensity: 0.6 }),
+      accent: new THREE.MeshStandardMaterial({ color: P.acc, roughness: 0.4, metalness: 0.55, emissive: P.accE, emissiveIntensity: 0.6 }),
+      energy: new THREE.MeshStandardMaterial({ color: P.en, roughness: 0.3, metalness: 0.3, emissive: P.enE, emissiveIntensity: 0.9 }),
+    };
+    fireFlowMat(M.base, 0.6, P.flame, P.hot); fireFlowMat(M.mid, 0.6, P.flame, P.hot); fireFlowMat(M.accent, 0.5, P.flame, P.hot);
+    return (SKMC[sk] = M);
+  }
+  const src = b === 'void' ? SKMV : SKM;
   if (!skCh(sk) || !P.base) return (SKMC[sk] = src);
   const M = {};
   for (const k of ['base', 'mid', 'accent', 'energy']) M[k] = src[k].clone();
@@ -10396,7 +10505,7 @@ function skinFeedWeapon(info) {
 .skcard.void{background:linear-gradient(160deg,#2a1248,#07040f);border-color:#7a3fd0}.skcard.void.sel{border-color:#d7a8ff;box-shadow:0 0 14px rgba(200,140,255,.5)}
 .skhead{grid-column:1/-1;margin:6px 0 -4px;font-weight:800;font-size:15px}
 .chs{display:flex;gap:6px;justify-content:center;margin-top:8px}.chs b{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;display:inline-block}.chs b.on{border-color:#fff;box-shadow:0 0 8px #fff}.chs b.lock{font-size:10px;line-height:16px;text-align:center;filter:saturate(.6)}.chs b.prev{border-color:#ffd84a;box-shadow:0 0 8px #ffd84a}.chp{font-size:10.5px;color:#9a9ab8;margin-top:5px}`
-    + Object.keys(SKIN_CH).map(b => Object.keys(SKIN_CH[b]).map(c => { const P = SKIN_CH[b][c], k = c ? b + '-' + c : b; return `.feedrow.sk-${k}{background:linear-gradient(90deg,rgba(${P.bg},.85),rgba(8,6,16,.75));border-left:3px solid ${P.ui};box-shadow:0 0 12px ${P.ui}88}`; }).join('')).join('') + `
+    + Object.keys(SKIN_CH).map(b => Object.keys(SKIN_CH[b]).map(c => { const P = SKIN_CH[b][c], k = c ? b + '-' + c : b; return `.feedrow.sk-${k}{background:linear-gradient(90deg,rgba(${P.tbg || P.bg},.85),rgba(8,6,16,.75));border-left:3px solid ${P.ui};box-shadow:0 0 12px ${P.ui}88}`; }).join('')).join('') + `
 #skinshop .panel{max-width:720px}
 .skcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
 .skcard{background:linear-gradient(160deg,#1a2350,#0d1124);border:1px solid #3b56c8;border-radius:6px;padding:12px;text-align:center;cursor:pointer}
@@ -10417,6 +10526,7 @@ const SWM = {
 function knifeSwingFx(actor, kind, side) {
   const ksk = knifeSkinOf(actor), KP = skPal(ksk);
   if (skBase(ksk) === 'void') return voidSwingFx(actor, kind, side, KP);
+  if (skBase(ksk) === 'fire') return fireSwingFx(actor, kind, side, KP, ksk);
   const fp = actor === PLAYER && !CAM.tpp;
   const parent = fp ? VM.root : scene; if (!parent) return;
   const pts = [];
@@ -10429,6 +10539,24 @@ function knifeSwingFx(actor, kind, side) {
   }
   g.visible = false; parent.add(g);
   SKFX.swings.push({ g, pts, segs, t: 0, delay: kind === 'stab' ? 0.16 : 0.04, life: kind === 'stab' ? 0.3 : 0.26 });
+  if (SKFX.swings.length > 6) { const o = SKFX.swings.shift(); o.g.parent && o.g.parent.remove(o.g); }
+}
+// 지옥불 카타나: 칼이 지나간 길을 따라 불꽃이 확 일었다가 위로 피어오르며 사라져요
+function fireTex(sk) { return vTex('fire', sk); }
+function fireSwingFx(actor, kind, side, KP, sk) {
+  const fp = actor === PLAYER && !CAM.tpp, parent = fp ? VM.root : scene; if (!parent) return;
+  const pts = [];
+  if (kind === 'stab') { for (let i = 0; i <= 10; i++) pts.push(new V3(lerp(0.16, 0.02, i / 10), lerp(-0.13, -0.03, i / 10), lerp(-0.5, -1.25, i / 10))); }
+  else { const d = side ? 1 : -1; for (let i = 0; i <= 16; i++) { const k = i / 16, a = lerp(d > 0 ? 0.75 : -0.95, d > 0 ? -0.95 : 0.75, k); pts.push(new V3(Math.sin(a) * 0.62, -0.05 - Math.cos(a * 1.1) * 0.07 - k * 0.15 * d, -0.62 - Math.cos(a) * 0.18)); } }
+  const g = new THREE.Group(), bits = [], tex = fireTex(sk);
+  for (let i = 0; i < pts.length * 3; i++) {
+    const p0 = pts[Math.floor(i / 3)], m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+    m.position.copy(p0).add(new V3(rand(-0.02, 0.02), rand(-0.02, 0.02), rand(-0.02, 0.02))); const sc = rand(0.06, 0.13); m.scale.setScalar(sc);
+    m.userData = { i: Math.floor(i / 3), sc, v: new V3(rand(-0.05, 0.05), rand(0.15, 0.4), rand(-0.05, 0.05)) }; m.renderOrder = 6; g.add(m); bits.push(m);
+  }
+  if (!fp) { g.position.copy(actor.eyePos || actor.pos); g.rotation.order = 'YXZ'; g.rotation.set(actor.pitch || 0, actor.yaw || 0, 0); g.scale.setScalar(1.6); }
+  parent.add(g);
+  SKFX.swings.push({ g, fire: true, bits, n: pts.length, t: 0, delay: kind === 'stab' ? 0.14 : 0.02, life: 0.5 });
   if (SKFX.swings.length > 6) { const o = SKFX.swings.shift(); o.g.parent && o.g.parent.remove(o.g); }
 }
 // 블랙홀 단검: 칼이 지나간 자리에 보랏빛 수정 조각(삼각형 면)이 부채꼴로 번쩍 생겼다가 사라져요
@@ -10467,6 +10595,15 @@ const _swA = new V3(), _swB = new V3(), _swD = new V3();
 function knifeSwingTick(dt) {
   for (let n = SKFX.swings.length - 1; n >= 0; n--) {
     const S = SKFX.swings[n]; S.t += dt;
+    if (S.fire) { // 지옥불: 칼이 지나간 순서대로 불꽃이 일고 → 위로 올라가며 사라져요
+      if (S.t < S.delay) continue;
+      const k = (S.t - S.delay) / S.life;
+      if (k >= 1) { S.g.parent && S.g.parent.remove(S.g); SKFX.swings.splice(n, 1); continue; }
+      const head = Math.min(1, k * 3.2) * S.n;
+      for (const b of S.bits) { const u = b.userData, age = (head - u.i) / S.n; if (age < 0) { b.material.opacity = 0; continue; }
+        b.material.opacity = Math.max(0, 1 - age * 1.6 - k * 0.6); b.position.addScaledVector(u.v, dt); b.scale.setScalar(u.sc * (1 + age * 0.8)); b.material.rotation += dt * 2; }
+      continue;
+    }
     if (S.v) { // 블랙홀 부채꼴
       if (S.t < S.delay) continue;
       const k = (S.t - S.delay) / S.life;
@@ -10494,13 +10631,13 @@ function knifeSwingTick(dt) {
     }
   }
 }
-function skinShotSnd(sk, pos, local, id) { if (skBase(sk) === 'void') AU.voidShot(pos, local, id); else AU.boltShot(pos, local, id); }
-function skinSwingSnd(sk, pos, local) { if (skBase(sk) === 'void') AU.voidSwing(pos, local); else AU.knifeZap(pos, local); }
+function skinShotSnd(sk, pos, local, id) { const b = skBase(sk); if (b === 'void') AU.voidShot(pos, local, id); else if (b === 'fire') AU.fireShot(pos, local, id); else AU.boltShot(pos, local, id); }
+function skinSwingSnd(sk, pos, local) { const b = skBase(sk); if (b === 'void') AU.voidSwing(pos, local); else if (b === 'fire') AU.fireSwing(pos, local); else AU.knifeZap(pos, local); }
 function skinOnKill(killer, victim, info, roundEnd) {
   if (!info || !info.sk || !killer || killer === victim) return;
-  const V = skBase(info.sk) === 'void';
-  if (killer === PLAYER) (V ? AU.voidKill : AU.boltKill)(++SKFX.roundKills);
-  if (roundEnd) (V ? voidFinisher : boltFinisher)(victim.pos.clone(), info.sk);
+  const B = skBase(info.sk);
+  if (killer === PLAYER) (B === 'void' ? AU.voidKill : B === 'fire' ? AU.fireKill : AU.boltKill)(++SKFX.roundKills);
+  if (roundEnd) (B === 'void' ? voidFinisher : B === 'fire' ? fireFinisher : boltFinisher)(victim.pos.clone(), info.sk);
 }
 function boltFinisher(pos, sk) {
   skinFxClear();
@@ -10569,8 +10706,23 @@ function skinStrike(F, big) {
 }
 // 하늘색 섞기 (원래 색 ↔ 폭풍 색)
 const _skA = new THREE.Color(), _skB = new THREE.Color();
+const SKY_DARK0 = new THREE.Vector3(0.07, 0.08, 0.11);
 function skinSky(F, k) {
   const o = F.orig, V = F.type === 'void';
+  if (F.type === 'fire') { // 지옥: 하늘과 구름이 붉게 타오르고, 빛도 붉어져요
+    const P = F.pal;
+    scene.background.copy(_skA.setHex(o.bg).lerp(_skB.setHex(P.skyBg), k));
+    scene.fog.color.copy(_skA.setHex(o.fog).lerp(_skB.setHex(P.fog), k));
+    scene.fog.far = lerp(o.far, Math.min(o.far, 200), k); scene.fog.near = lerp(o.near, Math.min(o.near, 30), k);
+    if (window.SKYDOME) {
+      SKYDOME.mat.uniforms.dark.value = k; SKYDOME.mat.uniforms.darkCol.value.set(...P.sky);
+      SKYDOME.cmat.color.setRGB(lerp(1, P.cloud[0], k), lerp(1, P.cloud[1], k), lerp(1, P.cloud[2], k)); SKYDOME.cmat.opacity = 0.55 + k * 0.35;
+      if (k <= 0) SKYDOME.mat.uniforms.darkCol.value.copy(SKY_DARK0);
+    }
+    hemi.intensity = lerp(o.hemi, o.hemi * 0.6, k); sun.intensity = lerp(o.sun, o.sun * 0.25, k); amb.intensity = lerp(o.amb, o.amb * 0.7, k);
+    hemi.color.copy(_skA.setHex(o.hemiC).lerp(_skB.setHex(P.hemi), k));
+    return;
+  }
   scene.background.copy(_skA.setHex(o.bg).lerp(_skB.setHex(V ? F.pal.sky : 0x161a24), k));
   scene.fog.color.copy(_skA.setHex(o.fog).lerp(_skB.setHex(V ? F.pal.fog : 0x1d2230), k));
   scene.fog.far = lerp(o.far, Math.min(o.far, V ? 230 : 170), k); scene.fog.near = lerp(o.near, Math.min(o.near, 25), k);
@@ -10582,13 +10734,68 @@ function skinSky(F, k) {
   hemi.intensity = lerp(o.hemi, o.hemi * (V ? 0.4 : 0.32), k); sun.intensity = lerp(o.sun, o.sun * (V ? 0.08 : 0.12), k); amb.intensity = lerp(o.amb, o.amb * 0.6, k);
   if (o.hemiC !== undefined) { hemi.color.copy(_skA.setHex(o.hemiC).lerp(_skB.setHex(F.pal.hemi), k)); }
 }
+// ---------- 지옥불 마무리 모션: 하늘이 지옥처럼 붉게 변하고, 쓰러진 자리에서 불기둥이 솟아 2.5초 타다가 서서히 사그라들어요 ----------
+function fireFinisher(pos, sk) {
+  skinFxClear();
+  const P = skPal(sk || 'fire');
+  const F = SKFX.fin = { type: 'fire', t: 0, pos, sk, pal: P, objs: [], parts: [], smoke: [], emitAcc: 0, erupted: false,
+    orig: { bg: scene.background.getHex(), fog: scene.fog.color.getHex(), near: scene.fog.near, far: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, amb: amb.intensity, hemiC: hemi.color.getHex() } };
+  const add = o => { scene.add(o); F.objs.push(o); return o; };
+  const tex = vTex('fire', sk), stex = vTex('smoke', sk);
+  // 불꽃 알갱이 (재사용)
+  for (let i = 0; i < 240; i++) { const m = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }))); m.visible = false; F.parts.push({ m, life: 0, max: 1, v: new V3(), sc: 1 }); }
+  for (let i = 0; i < 40; i++) { const m = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: stex, depthWrite: false, transparent: true, opacity: 0 }))); m.visible = false; F.smoke.push({ m, life: 0, max: 1, v: new V3(), sc: 1 }); }
+  // 기둥 가운데의 길쭉한 빛
+  F.core = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }))); F.core.scale.set(3.2, 14, 1); F.core.position.set(pos.x, pos.y + 6.5, pos.z);
+  // 땅: 그을린 자국 + 빛나는 고리
+  const sc = add(new THREE.Mesh(new THREE.CircleGeometry(2.2, 28), new THREE.MeshBasicMaterial({ color: 0x070202, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))); sc.rotation.x = -Math.PI / 2; sc.position.set(pos.x, pos.y + 0.02, pos.z); F.scorch = sc;
+  const ring = add(new THREE.Mesh(new THREE.RingGeometry(1.4, 2.0, 36), new THREE.MeshBasicMaterial({ color: new THREE.Color(P.ui), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))); ring.rotation.x = -Math.PI / 2; ring.position.set(pos.x, pos.y + 0.04, pos.z); F.ring = ring;
+  // 공중을 떠도는 불똥 (지옥 분위기)
+  const NE = 260, ea = new Float32Array(NE * 3); F.emb = []; for (let i = 0; i < NE; i++) F.emb.push(new V3(pos.x + rand(-30, 30), pos.y + rand(0, 18), pos.z + rand(-30, 30)));
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ea, 3));
+  F.embers = add(new THREE.Points(eg, new THREE.PointsMaterial({ color: P.part, size: 0.16, map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  F.light = add(new THREE.PointLight(P.light, 0, 40, 1.4)); F.light.position.set(pos.x, pos.y + 3, pos.z);
+  try { AU.fireStart(pos); } catch (e) {}
+}
+function fireTick(F, dt, k) {
+  const t = F.t, p = F.pos;
+  // 불기둥 세기: 0.6초에 솟고 → 2.5초 동안 활활 → 1.5초에 걸쳐 서서히 꺼져요
+  const pw = t < 0.6 ? 0 : t < 0.85 ? (t - 0.6) / 0.25 : t < 3.1 ? 1 : Math.max(0, 1 - (t - 3.1) / 1.5);
+  if (!F.erupted && t >= 0.6) { F.erupted = true; F.flash = 0.5; }
+  F.light.intensity = (t < 0.6 ? t / 0.6 * 2 : pw * 8) * (0.8 + Math.random() * 0.4);
+  F.core.material.opacity = pw * (0.55 + 0.15 * Math.sin(t * 20)); F.core.scale.set(3.2 * (0.8 + 0.2 * pw) + Math.sin(t * 13) * 0.2, 14 * Math.max(0.05, pw), 1); F.core.position.y = p.y + 7 * Math.max(0.05, pw);
+  F.scorch.material.opacity = Math.min(0.8, t * 0.8); F.ring.material.opacity = (t < 0.6 ? t / 0.6 : pw) * 0.7; F.ring.scale.setScalar(1 + Math.sin(t * 6) * 0.05);
+  // 불꽃 내뿜기
+  F.emitAcc += dt * (t < 0.6 ? 25 : 260 * pw);
+  while (F.emitAcc >= 1) {
+    F.emitAcc -= 1;
+    const q = F.parts.find(x => x.life <= 0); if (!q) break;
+    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (t < 0.6 ? 1.6 : 1.1);
+    q.m.position.set(p.x + Math.cos(a) * r, p.y + 0.2, p.z + Math.sin(a) * r); q.v.set(rand(-0.6, 0.6), t < 0.6 ? rand(0.5, 1.5) : rand(7, 13), rand(-0.6, 0.6));
+    q.max = q.life = t < 0.6 ? rand(0.3, 0.6) : rand(0.7, 1.3); q.sc = rand(1.0, 1.8); q.m.visible = true;
+    if (Math.random() < 0.12) { const sm = F.smoke.find(x => x.life <= 0); if (sm) { sm.m.position.set(p.x + rand(-1, 1), p.y + rand(8, 12), p.z + rand(-1, 1)); sm.v.set(rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5)); sm.max = sm.life = rand(1.5, 2.5); sm.sc = rand(3, 5); sm.m.visible = true; } }
+  }
+  for (const q of F.parts) { if (q.life <= 0) continue; q.life -= dt; const a = 1 - q.life / q.max; if (q.life <= 0) { q.m.visible = false; continue; }
+    q.m.position.addScaledVector(q.v, dt); q.v.x += (p.x - q.m.position.x) * dt * 1.2; q.v.z += (p.z - q.m.position.z) * dt * 1.2; // 가운데로 모이며 기둥 모양
+    q.m.scale.setScalar(q.sc * (1 + a * 1.6)); q.m.material.opacity = Math.min(1, (1 - a) * 1.4); q.m.material.rotation += dt; }
+  for (const q of F.smoke) { if (q.life <= 0) continue; q.life -= dt; const a = 1 - q.life / q.max; if (q.life <= 0) { q.m.visible = false; continue; } q.m.position.addScaledVector(q.v, dt); q.m.scale.setScalar(q.sc * (1 + a)); q.m.material.opacity = Math.sin(a * Math.PI) * 0.6; }
+  // 공중 불똥: 천천히 위로 떠올라요
+  const arr = F.embers.geometry.attributes.position.array; F.embers.material.opacity = k;
+  F.emb.forEach((e, i) => { e.y += dt * rand(0.5, 1.6); e.x += Math.sin(t * 2 + i) * dt * 0.4; if (e.y > p.y + 20) e.y = p.y + rand(0, 2); arr[i * 3] = e.x; arr[i * 3 + 1] = e.y; arr[i * 3 + 2] = e.z; });
+  F.embers.geometry.attributes.position.needsUpdate = true;
+  if (F.flash > 0) { HUD.flashV = Math.max(HUD.flashV, F.flash * 0.4); F.flash = 0; }
+}
 // ---------- 블랙홀 마무리 모션: 상대 위에 블랙홀이 생겨 점점 커지고, 하늘이 우주(별·보라 성운)로 바뀌어요 ----------
 const VTEX = {};
 function vTex(name, sk) {
-  const P = skPal(sk && skBase(sk) === 'void' ? sk : 'void'), C = P.c, key = name + ':' + skCh(sk);
+  const P = skPal(sk && (skBase(sk) === 'void' || skBase(sk) === 'fire') ? sk : 'void'), C = P.c, key = name + ':' + (sk ? skBase(sk) + skCh(sk) : '');
   if (VTEX[key]) return VTEX[key];
   const c = document.createElement('canvas'), S = c.width = c.height = name === 'neb' ? 512 : 256, x = c.getContext('2d'), h = S / 2;
-  if (name === 'glow') { const g = x.createRadialGradient(h, h, 0, h, h, h); g.addColorStop(0, `rgba(${C[0]},0.9)`); g.addColorStop(0.35, `rgba(${C[1]},0.45)`); g.addColorStop(1, `rgba(${C[2]},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+  if (name === 'fire') { // 불꽃 한 송이 (가운데는 밝고 노랗게 → 가장자리는 진하게)
+    const g = x.createRadialGradient(h, h * 1.15, 0, h, h, h); g.addColorStop(0, `rgba(${C[0]},1)`); g.addColorStop(0.25, `rgba(${C[1]},0.85)`); g.addColorStop(0.6, `rgba(${C[2]},0.4)`); g.addColorStop(1, `rgba(${C[3]},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+  } else if (name === 'smoke') { const g = x.createRadialGradient(h, h, 0, h, h, h); g.addColorStop(0, `rgba(${C[3]},0.55)`); g.addColorStop(1, `rgba(${C[3]},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
+  else if (name === 'glow') { const g = x.createRadialGradient(h, h, 0, h, h, h); g.addColorStop(0, `rgba(${C[0]},0.9)`); g.addColorStop(0.35, `rgba(${C[1]},0.45)`); g.addColorStop(1, `rgba(${C[2]},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
   else if (name === 'ring') { const g = x.createRadialGradient(h, h, h * 0.62, h, h, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.12, 'rgba(255,235,255,1)'); g.addColorStop(0.3, `rgba(${C[3]},0.7)`); g.addColorStop(1, `rgba(${C[4]},0)`); x.fillStyle = g; x.fillRect(0, 0, S, S); }
   else if (name === 'disk') { // 강착원반: 안쪽은 하얗고 뜨겁게, 바깥은 보라·분홍, 소용돌이 줄무늬
     const g = x.createRadialGradient(h, h, h * 0.38, h, h, h); g.addColorStop(0, 'rgba(255,250,255,1)'); g.addColorStop(0.18, `rgba(${C[0]},0.95)`); g.addColorStop(0.45, `rgba(${C[3]},0.75)`); g.addColorStop(0.8, `rgba(${C[4]},0.35)`); g.addColorStop(1, `rgba(${C[2]},0)`);
@@ -10661,14 +10868,14 @@ function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래�
 }
 // ---------- 자세히 보기(Y) 스킨 효과: 번개 = 총 전체에 번개가 파지지직 / 블랙홀 = 총 옆에 작은 블랙홀이 생겨 빛을 빨아들여요 ----------
 const INSP = { g: null, sk: null, host: null, zapT: 0 };
-function inspectFxClear() { if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) === 'void') INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
+function inspectFxClear() { if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) !== 'bolt' && INSP.e0 !== undefined) INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
 function inspectSkinOf(p) { return p.mode === 'fist' ? skinFor('knife') : p.mode === 'gun' && p.w ? p.w.sk : null; }
 function inspectFxTick(dt) {
   const p = PLAYER, on = p && p.inspectT > 0 && !p.dead && !CAM.tpp, sk = on ? inspectSkinOf(p) : null;
   const host = p && p.mode === 'fist' ? VM.knife : VM.gun;
   if (!on || !sk || !host) { if (INSP.g) inspectFxClear(); return; }
   if (INSP.g && (INSP.sk !== sk || INSP.host !== host)) inspectFxClear();
-  const D = p.mode === 'fist' ? 2.6 : 3.6, k = clamp(1 - p.inspectT / D, 0, 1);
+  const D = p.mode === 'fist' ? (VM.knifeModel && VM.knifeModel.userData.katana ? 3.2 : 2.6) : 3.6, k = clamp(1 - p.inspectT / D, 0, 1);
   const w = p.revSpin > 0 ? smooth01(Math.min(1, (p.revT || 0) / 0.5)) : smooth01(clamp((k - 0.1) / 0.15, 0, 1)) * (1 - smooth01(clamp((k - 0.8) / 0.15, 0, 1))); // 효과 세기
   if (!INSP.g) { // 처음: 총 크기를 재서 효과를 붙여요
     host.updateMatrixWorld(true);
@@ -10685,19 +10892,26 @@ function inspectFxTick(dt) {
       INSP.arcs = [];
       for (let a = 0; a < 26; a++) { const segs = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 1), a % 4 === 0 ? (SM.core || SKM.core) : a % 2 ? (SM.glow || SKM.glow) : (SM.arc || SKM.arc)); m.frustumCulled = false; m.renderOrder = 6; g.add(m); segs.push(m); } INSP.arcs.push(segs); }
       INSP.light = new THREE.PointLight(INSP.P.glow, 0, 0.8); g.add(INSP.light);
-    } else { // 블랙홀: 화면 왼쪽 위(카메라 기준)에 작은 블랙홀이 떠서 총에서 빛가루를 빨아들여요 (총이 길어도 늘 보이게)
-      const kn = p.mode === 'fist', g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2;
-      const H = new THREE.Group(); H.position.set(kn ? 0.06 : -0.1, kn ? 0.05 : 0.065, -0.42); g2.add(H); INSP.hole = H; INSP.hs = kn ? 0.7 : 1;
+    } else if (skBase(sk) === 'fire') { // 지옥불: 총(칼날) 겉면 곳곳에서 불꽃이 피어올라요
+      const g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2; INSP.flames = [];
+      const tex = vTex('fire', sk);
+      for (let i = 0; i < 90; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); m.renderOrder = 20; g2.add(m); INSP.flames.push({ m, life: 0, max: 1, sc: 0.03 }); }
+      INSP.light = new THREE.PointLight(INSP.P.light, 0, 0.9); g2.add(INSP.light);
+      INSP.spawnV = (v) => { const a = INSP.verts[Math.floor(Math.random() * INSP.verts.length)]; host.localToWorld(v.copy(a)); return VM.root.worldToLocal(v); };
+      INSP.crT = 0; try { AU.fireKill(1); } catch (e) {}
+    } else { // 블랙홀: 예전처럼 총(칼) 옆에 붙어서 같이 움직여요. 긴 총도 화면에 보이게 손 가까운 쪽에 붙여요
+      const c = box.getCenter(new V3()), sz = box.getSize(new V3()), H = new THREE.Group();
+      const kn = p.mode === 'fist'; H.position.set(c.x - (kn ? 0.05 : sz.x * 0.5 + 0.06), (kn ? c.y + sz.y * 0.5 + 0.02 : box.max.y + 0.02), kn ? c.z : clamp(c.z, -0.16, 0.02)); if (kn) H.scale.setScalar(0.5); INSP.hs = kn ? 0.5 : 1; g.add(H); INSP.hole = H;
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1 })); H.add(core);
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('ring', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); ring.scale.setScalar(0.065); H.add(ring);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(0.2); H.add(glow); INSP.glow = glow;
       const disk = new THREE.Mesh(new THREE.RingGeometry(0.026, 0.085, 64), new THREE.MeshBasicMaterial({ map: vTex('disk', sk), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); disk.rotation.x = -1.2; H.add(disk); INSP.disk = disk;
       H.traverse(o => { if (o.material) { o.material.depthTest = false; o.frustumCulled = false; } }); glow.renderOrder = 20; disk.renderOrder = 21; core.renderOrder = 22; ring.renderOrder = 23; // 총에 가려지지 않게
-      INSP.spawn = (v) => { host.localToWorld(v.set(rand(box.min.x, box.max.x), rand(box.min.y, box.max.y), rand(box.min.z, box.max.z))); return VM.root.worldToLocal(v); };
+      INSP.spawn = (v) => v.set(rand(box.min.x, box.max.x), rand(box.min.y, box.max.y), rand(box.min.z, box.max.z));
       const N = 140, arr = new Float32Array(N * 3); INSP.pp = [];
       for (let i = 0; i < N; i++) INSP.pp.push({ p: INSP.spawn(new V3()), s: rand(0.5, 1.4) });
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      INSP.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: INSP.P.part, size: 0.0035, map: vTex('glow', sk), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); INSP.parts.frustumCulled = false; INSP.parts.renderOrder = 24; g2.add(INSP.parts);
+      INSP.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: INSP.P.part, size: 0.0035, map: vTex('glow', sk), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); INSP.parts.frustumCulled = false; INSP.parts.renderOrder = 24; g.add(INSP.parts);
       try { AU.voidSwing(null, true); AU.voidKill(1); } catch (e) {}
     }
   }
@@ -10716,6 +10930,16 @@ function inspectFxTick(dt) {
     }
     INSP.light.intensity = w * rand(0.6, 2.2); INSP.light.position.copy(box.getCenter(new V3()));
     if ((INSP.zapT -= dt) <= 0 && w > 0.3) { INSP.zapT = rand(0.07, 0.18); try { AU.knifeZap(null, true); } catch (e) {} } // 파지지직
+  } else if (skBase(sk) === 'fire') { // 불꽃이 총에서 피어올라 위로 흩어져요 + 타닥타닥 소리
+    INSP.M.energy.emissiveIntensity = INSP.e0 + w * 1.5;
+    let spawn = dt * 140 * w;
+    for (const f of INSP.flames) {
+      if (f.life <= 0) { if (spawn >= 1 || Math.random() < spawn) { spawn -= 1; INSP.spawnV(f.m.position); f.max = f.life = rand(0.3, 0.7); f.sc = rand(0.018, 0.04) * (p.mode === 'fist' ? 1.3 : 1); f.vx = rand(-0.02, 0.02); } else { f.m.material.opacity = 0; continue; } }
+      f.life -= dt; const a = 1 - f.life / f.max; f.m.position.y += dt * (0.12 + a * 0.1); f.m.position.x += f.vx * dt;
+      f.m.scale.setScalar(f.sc * (1 + a)); f.m.material.opacity = Math.max(0, Math.sin(a * Math.PI)) * w; f.m.material.rotation += dt * 3;
+    }
+    INSP.light.intensity = w * rand(0.8, 1.6); if (INSP.flames[0]) INSP.light.position.copy(INSP.flames[0].m.position);
+    if ((INSP.crT -= dt) <= 0 && w > 0.3) { INSP.crT = rand(0.25, 0.45); try { AU.fireCrackle(true); } catch (e) {} }
   } else {
     INSP.hole.scale.setScalar(Math.max(0.001, w) * INSP.hs); INSP.disk.rotation.z -= dt * 3; INSP.glow.material.opacity = 0.7 + 0.3 * Math.sin(performance.now() / 150);
     INSP.M.energy.emissiveIntensity = INSP.e0 + w * 1.2;
@@ -10745,6 +10969,12 @@ function skinTick(dt) {
   const F = SKFX.fin; if (!F) return;
   if (G.state === 'pre' || G.state === 'menu' || G.state === 'range') { skinFxClear(); return; } // 다음 라운드엔 절대 남지 않게
   dt = Math.min(dt, 0.05); F.t += dt;
+  if (F.type === 'fire') { // 하늘은 1초에 걸쳐 붉게, 5.2초부터 돌아와요
+    const k = F.t < 1.0 ? smooth01(F.t / 1.0) : F.t > 5.2 ? smooth01(Math.max(0, SK_DUR - F.t) / 1.0) : 1;
+    skinSky(F, k); fireTick(F, dt, k);
+    if (F.t >= SK_DUR) skinFxClear();
+    return;
+  }
   if (F.type === 'void') { // 우주로 바뀌는 건 조금 천천히 (1.2초), 펑 하고 0.8초 뒤부터 돌아와요
     const k = F.t < 1.2 ? smooth01(F.t / 1.2) : F.t > 5.4 ? smooth01(Math.max(0, SK_DUR - F.t) / 0.8) : 1;
     skinSky(F, k); voidTick(F, dt, k);
@@ -10771,7 +11001,7 @@ function skinTick(dt) {
 const SKSHOP = { mode: 'shop', prevMenu: false, sel: 'bolt:aug', r: null, scene: null, cam: null, model: null, raf: 0 };
 function skinMenuLabel() { const b = $('btn-skins'); if (b) b.textContent = `✦ 스킨 상점 (${skinData().pts}P)`; }
 function skinKeys() { const r = []; for (const k in SKIN_DEFS) for (const g of SKIN_DEFS[k].guns) r.push(k + ':' + g); return r; }
-function skinKeyName(key) { const [k, g] = key.split(':'), D = SKIN_DEFS[k]; return `${D.icon} ${D.name} ${SKIN_GUN_NAME[g]}`; }
+function skinKeyName(key) { const [k, g] = key.split(':'), D = SKIN_DEFS[k]; return `${D.icon} ${D.name} ${g === 'knife' ? skinKnifeName(k) : SKIN_GUN_NAME[g]}`; }
 function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 스킨 장착 (보관함)
   const ov = $('skinshop'); if (ov.style.display === 'none') SKSHOP.prevMenu = G.menuOpen;
   SKSHOP.mode = mode === 'locker' ? 'locker' : 'shop';
@@ -10805,7 +11035,7 @@ function skinPreview() {
   const [skb, gn] = SKSHOP.sel.split(':'), id = gn === 'revolver' ? 'r1895' : gn, cs = skinData().chroma || {}, pc = SKSHOP.prevCh && SKSHOP.prevCh.key === SKSHOP.sel ? SKSHOP.prevCh.c : cs[SKSHOP.sel], sk = pc && SKIN_CH[skb][pc] ? skb + '-' + pc : skb; // (산 적 없는 크로마도 미리 보기)
   const info = gn === 'knife' ? { group: makeKnifeModel(sk) } : buildGunModel(id, fullAttachments(id));
   if (gn !== 'knife') applySkin(info, sk);
-  $('sk-prev').style.background = skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
+  $('sk-prev').style.background = skb === 'fire' ? 'radial-gradient(ellipse at center,#5a1006 0%,#0a0202 72%)' : skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
   const piv = new THREE.Group(), g = info.group; piv.add(g);
   const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new V3()), L = box.getSize(new V3()).length();
   g.position.sub(c); piv.rotation.y = Math.PI / 2;
