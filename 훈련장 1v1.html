@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 89; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 90; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10213,7 +10213,8 @@ function skinRefreshPlayer() {
 const SKIN_GIFTS = { '6899da3ef9b08af55a07c4ad91527e63d8016bc94245a9a96fd374ee4f0d3f05': { id: 'g900', pts: 900 } };
 async function skinGiftCheck() {
   try {
-    const u = authUser(); if (!u || !u.email || !crypto.subtle) return;
+    let u = authUser(); if (!u || !u.email) { try { u = firebase.auth().currentUser; } catch (e) {} }
+    if (!u || !u.email || !crypto.subtle || !CLOUD.on) return;
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.trim().toLowerCase()));
     const h = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
     const gift = SKIN_GIFTS[h]; if (!gift || !CLOUD.on) return;
@@ -10224,6 +10225,7 @@ async function skinGiftCheck() {
   } catch (e) { console.warn('[gift]', e); }
 }
 { const _cl = window.cloudLogin; window.cloudLogin = function (a) { _cl(a); setTimeout(skinGiftCheck, 0); }; }
+setInterval(() => { if (CLOUD.on) skinGiftCheck(); }, 3000); // 로그인 순서가 어긋나도 (메일 정보가 늦게 와도) 다시 확인해요
 
 // ================= 시작 =================
 applyQuality();
