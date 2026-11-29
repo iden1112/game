@@ -246,7 +246,7 @@ h3.sec{font-size:13px;color:#9aa4ad;margin-bottom:8px;letter-spacing:1px}
     <div id="hpbar"><div id="hplag"></div><div id="hpfill"></div></div>
   </div>
   <div id="weapon"><div id="w-name">M416</div><div id="w-ammo">30</div><div id="w-mode">연사</div><div id="slots"></div></div>
-  <div id="help"><b>V</b> 1/3인칭 · <b>Alt</b> 둘러보기 · <b>Q/E</b> 기울이기 · <b>C</b> 앉기 · <b>Z</b> 엎드리기 · <b>Space</b> 점프/넘기 · <b>B</b> 사격모드 · <b>G</b> 수류탄 · <b>X</b> 맨손</div>
+  <div id="help"><b>V</b> 1/3인칭 · <b>Alt</b> 둘러보기 · <b>Q/E</b> 기울이기 · <b>C</b> 앉기 · <b>Z</b> 엎드리기 · <b>Space</b> 점프/넘기 · <b>B</b> 사격모드 · <b>G</b> 수류탄 · <b>X</b> 단검</div>
 </div>
 
 <div id="start" class="overlay">
@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 88; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 89; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1599,6 +1599,13 @@ const AU = (() => {
       noise(out, t + 0.005, 0.07, 'highpass', 4200, 0.7, v * 0.9);
       for (let i = 0; i < 3; i++) noise(out, t + 0.03 + i * 0.022 + Math.random() * 0.01, 0.025, 'bandpass', rand(2500, 6000), 6, v * 0.7);
       tone(out, t + 0.02, 0.16, 140, 55, v * 0.45, 'square');
+    },
+    knifeZap(pos, local) { // 번개 단검 휘두르기: 파지직!
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.7 : 0.5) * s.vol;
+      tone(out, t, 0.22, rand(1800, 2400), 260, v * 0.35, 'sawtooth');
+      tone(out, t + 0.01, 0.2, 95, 60, v * 0.4, 'square');
+      for (let i = 0; i < 9; i++) noise(out, t + i * rand(0.018, 0.032), rand(0.015, 0.035), 'bandpass', rand(2200, 7000), rand(3, 8), v * rand(0.5, 1));
+      noise(out, t, 0.14, 'highpass', 5000, 0.7, v * 0.5);
     },
     boltKill(n) { // 번개 스킨 처치 소리: 띠링 + 짧은 우르릉 (킬마다 높아져요)
       if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.122, Math.min(4, (n || 1) - 1));
@@ -4741,7 +4748,8 @@ function applyBulletDamage(b, victim, part, hp, dir) {
   bloodFX(hp, dir, head);
   if (victim.dummy && b.owner === PLAYER) rangeOnHit(victim, Math.min(dmg, victim.health), part, b.dist, hp, b.st);
   const skw = b.owner && b.owner.weapons && b.owner.weapons.find(x => x.id === b.st.def.id);
-  victim.damage(dmg, b.owner, { head, weapon: b.st.def.name, dir: dir.clone(), dist: b.dist, sk: skw && skw.sk || null });
+  const sk = b.st === FIST_ST || b.st.def.id === 'fist' ? knifeSkinOf(b.owner) : skw && skw.sk || null;
+  victim.damage(dmg, b.owner, { head, weapon: b.st.def.name, dir: dir.clone(), dist: b.dist, sk });
 }
 
 // ---- 탄피 / 화염 업데이트 ----
@@ -4991,7 +4999,7 @@ class Actor {
     if (this.pin || this.dead) return;
     if (this.mode === 'fist') { this.equip(this.cur); return; }
     this.mode = 'fist'; this.ads = false; this.reloadT = 0; this.burst = 0; this.boltT = 0; this.switchT = 0.3; this.punchCD = 0;
-    this.soldier.setGun(buildKnifeModel()); this.soldier.setArms('HG');
+    const km = buildKnifeModel(); km.scale.setScalar(1.3); if (knifeSkinOf(this)) applyKnifeSkin(km); this.soldier.setGun(km); this.soldier.setArms('HG');
     if (this.onEquip) this.onEquip();
   }
   punch() { // 단검 찌르기 / 베기 (번갈아)
@@ -5006,7 +5014,7 @@ class Actor {
       if (h && h.s < bs) { bs = h.s; best = a; bp = h.part; }
     }
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
-    if (this.isPlayer) AU.punch(!!best);
+    if (this.isPlayer) { AU.punch(!!best); if (knifeSkinOf(this)) AU.knifeZap(null, true); }
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch' }, '*', this.isPlayer ? NET.id : this.netId);
     if (best) bulletHit({ owner: this, st: FIST_ST, dmg: KNIFE_DMG, dist: 1 }, best, bp, o.clone().addScaledVector(d, bs * 1.9), d.clone());
   }
@@ -5439,8 +5447,27 @@ const CAM = {
   tpp: true, free: false, fy: 0, fp: 0, blend: 1, kickP: 0, kickY: 0, shake: 0, roll: 0,
   eyeSmooth: new V3(), adsHoldT: 0, breath: 5, breathing: false, sway: new THREE.Vector2(), zoom: 1,
 };
-const vmGlove = new THREE.MeshStandardMaterial({ color: 0x24221f, roughness: 0.8 });
+const vmGlove = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.75 });
 const vmSleeve = new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.9 });
+// 1인칭 손: 손바닥 + 손가락 4개(마디 3개씩 손잡이를 감싸요) + 엄지. 손잡이는 이 손의 y축 방향 (반지름 약 1.5cm)
+const _hBox = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+function buildVMHand(mat, opt = {}) {
+  const g = new THREE.Group(), r = opt.r || 0.016;
+  const ball = (p, rad) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad, 8, 6), mat); m.position.copy(p); g.add(m); };
+  const chain = (pts, r0, r1) => { // 손가락: 마디마디 둥근 관절로 이어요
+    for (let i = 0; i < pts.length - 1; i++) { const k0 = lerp(r0, r1, i / (pts.length - 1)), k1 = lerp(r0, r1, (i + 1) / (pts.length - 1)); g.add(limbMesh(pts[i], pts[i + 1], k0, k1, mat)); ball(pts[i + 1], k1); }
+    ball(pts[0], r0);
+  };
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.078, 0.06), mat); palm.position.set(r + 0.013, -0.004, 0.012); g.add(palm);
+  const heel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), mat); heel.scale.set(0.55, 1.2, 0.9); heel.position.set(r + 0.01, -0.01, 0.034); g.add(heel);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.026 - i * 0.0178, sh = i === 3 ? 0.82 : i === 0 ? 0.95 : 1, fr = 0.0082 * (i === 3 ? 0.88 : 1);
+    chain([new V3(r + 0.012, y, -0.016), new V3(r + 0.007, y, -r - 0.011 * sh), new V3(-r * 0.2, y - 0.001, -r - 0.012 * sh), new V3(-r - 0.006 * sh, y - 0.002, -0.004 * sh)], fr * 1.05, fr * 0.85);
+  }
+  chain([new V3(r + 0.008, 0.03, 0.022), new V3(r * 0.3, 0.046, 0.0), new V3(-r - 0.002, 0.044, -0.012)], 0.0105, 0.0085); // 엄지: 위에서 감싸요
+  if (opt.mirror) g.scale.x = -1;
+  return g;
+}
 function buildViewmodel() {
   const p = PLAYER;
   while (VM.root.children.length) VM.root.remove(VM.root.children[0]);
@@ -5448,9 +5475,9 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), vmGlove); fist.scale.set(1, 1.25, 1.35); fist.position.z = 0.03; hand.add(fist);
+    const fist = buildVMHand(vmGlove, { r: 0.014 }); fist.rotation.set(Math.PI / 2, 0, -0.2); fist.position.set(0, 0, 0.028); hand.add(fist); // 칼 손잡이(앞뒤 방향)를 쥐어요
     hand.add(limbMesh(new V3(0, -0.02, 0.07), new V3(0.05, -0.2, 0.42), 0.034, 0.044, vmSleeve)); // 아래팔 (화면 아래로 빠져요)
-    const k = buildKnifeModel(); k.scale.setScalar(0.8); k.position.set(0, 0.01, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
+    const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -5464,10 +5491,12 @@ function buildViewmodel() {
     VM.root.add(info.group);
     const hg = p.w.stats.cat === 'HG';
     const rH = new V3(0, -0.06, 0.04), lH = hg ? new V3(0.0, -0.075, 0.02) : new V3(0, -0.02, -0.2);
-    const rg = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), vmGlove); rg.position.copy(rH); rg.scale.set(1, 1.2, 1.3);
+    const rg = buildVMHand(vmGlove); rg.position.copy(rH); rg.rotation.set(-0.3, 0, 0); // 오른손: 손잡이를 감싸 쥐어요
     // 왼손 + 왼팔은 한 덩어리로 움직여요 (장전할 때 탄창을 빼고 넣는 손)
     const L = new THREE.Group(); L.position.copy(lH);
-    const lg = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), vmGlove); lg.scale.set(1.2, 1, 1.4); L.add(lg);
+    const lg = buildVMHand(vmGlove, { mirror: true, r: hg ? 0.016 : 0.022 }); // 왼손: 총열 덮개를 아래에서 받쳐요 (권총은 오른손을 감싸요)
+    if (hg) lg.rotation.set(-0.3, 0, 0); else { lg.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.25); lg.position.y = -0.012; }
+    L.add(lg);
     const elbow = hg ? new V3(-0.12, -0.25, 0.3) : new V3(-0.16, -0.2, 0.12);
     const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1, 8), vmSleeve); // 아래팔: 손을 따라 늘었다 줄었다
     const up = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1, 8), vmSleeve); // 위팔: 어깨 → 팔꿈치 (팔꿈치는 손 위치에 맞춰 자연스럽게 굽혀요)
@@ -7824,7 +7853,7 @@ function removeRemote(id) {
   delete REMOTES[id];
 }
 function actorById(id) { return id === NET.id ? PLAYER : REMOTES[id] || NET.bots[id] || null; }
-function myLoadoutMsg() { return { t: 'lo', list: PLAYER.weapons.map(w => ({ id: w.id, att: w.att, sk: w.sk || undefined })) }; }
+function myLoadoutMsg() { return { t: 'lo', list: PLAYER.weapons.map(w => ({ id: w.id, att: w.att, sk: w.sk || undefined })), ks: skinFor('knife') || undefined }; }
 
 // ---------- 라운드 (방장이 정함) ----------
 function netStartGame() {
@@ -7952,7 +7981,7 @@ function netRecv(m) {
     case 'tolobby': if (!NET.host) netToLobby(); break;
     case 'left': { const r = REMOTES[m.id]; if (r) HUD.addFeed(`<span class="en">${esc(r.name)}</span> <i>나갔어요</i>`); removeRemote(m.id); break; }
     case 'bye': if (from === 'h') netLost(); else if (NET.host) playerLeft(from); break;
-    case 'lo': { const r = REMOTES[from]; if (r) { r.setLoadout(m.list); r.equip(0, true); } break; }
+    case 'lo': { const r = REMOTES[from]; if (r) { r.knifeSk = m.ks || null; r.setLoadout(m.list); r.equip(0, true); } break; }
     case 'sb': { for (const s of m.a) { s.t = 'st'; s.to = '*'; netRecv(s); } break; } // 중계 서버: 여러 캐릭터 상태를 한 번에
     case 'st': {
       const r = REMOTES[from]; if (!r || r.gone) break;
@@ -7966,7 +7995,7 @@ function netRecv(m) {
       if (!m.d && r.dead && G.state === 'pre') { r.dead = false; r.soldier.deadT = 0; r.soldier.body.rotation.set(0, 0, 0); }
       r.helmet.lv = m.hl; r.helmet.dur = m.hd; r.vest.lv = m.vl; r.vest.dur = m.vd;
       if (r.soldier.vest.visible !== m.vl > 0 || r.soldier.helmet.visible !== m.hl > 0) r.soldier.setArmor(m.hl, m.vl);
-      if (m.m === 'f') { if (r.mode !== 'fist') { r.mode = 'fist'; r.soldier.setGun(buildKnifeModel()); r.soldier.setArms('HG'); } }
+      if (m.m === 'f') { if (r.mode !== 'fist') { r.mode = 'fist'; const km = buildKnifeModel(); km.scale.setScalar(1.3); if (r.knifeSk) applyKnifeSkin(km); r.soldier.setGun(km); r.soldier.setArms('HG'); } }
       else if (m.m === 't') { if (r.mode !== 'throw' || r.throwType !== m.tt) { r.mode = 'throw'; r.throwType = m.tt; r.soldier.setGun(buildGrenadeModel(m.tt)); r.soldier.setArms('HG'); } }
       else if (r.weapons.length && (r.mode !== 'gun' || r.cur !== m.w)) { r.cur = clamp(m.w, 0, r.weapons.length - 1); r.mode = 'gun'; r.soldier.setGun(r.w.model); r.soldier.setArms(r.w.stats.cat); }
       r.reloadT = m.rl ? 1 - m.rl : 0; r.reloadDur = 1; // 장전 진행도 (상대 장전 동작도 맞게)
@@ -7975,7 +8004,7 @@ function netRecv(m) {
     }
     case 'chat': { const r = REMOTES[from] || actorById(from); if (m.s === 'team' && (!r || r.team !== G.myTeam)) break; chatShow(m.s, m.n || (r && r.name) || '?', m.x, r && r.team !== G.myTeam ? 'en' : 'tm'); break; }
     case 'mark': { const r = REMOTES[from]; if (r && r.team === G.myTeam && m.p) placePing(new V3().fromArray(m.p), r.name, !!m.e); break; }
-    case 'punch': { const r = REMOTES[from]; if (r) { r.punchT = 0.3; AU.punch(false, r.pos); } break; }
+    case 'punch': { const r = REMOTES[from]; if (r) { r.punchT = 0.3; AU.punch(false, r.pos); if (r.knifeSk) AU.knifeZap(r.pos, false); } break; }
     case 'shot': {
       const r = REMOTES[from]; if (!r || !r.weapons.length) break;
       const w = r.weapons.find(x => x.id === m.id) || r.w;
@@ -8076,8 +8105,8 @@ function netUpdate(dt) {
       s: STANCE_CODE[p.stance], l: +p.lean.toFixed(2), a: +p.adsT.toFixed(2), sp: p.sprint ? 1 : 0, h: Math.round(p.health * 10) / 10, d: p.dead ? 1 : 0,
       hl: p.helmet.lv, hd: Math.round(p.helmet.dur), vl: p.vest.lv, vd: Math.round(p.vest.dur), w: p.cur, m: p.mode === 'throw' ? 't' : p.mode === 'fist' ? 'f' : 'g', tt: p.throwType, rl: p.reloadT > 0 ? Math.max(0.01, +(1 - p.reloadT / (p.reloadDur || 1)).toFixed(2)) : 0, vt: p.vault ? +Math.min(1, p.vault.t).toFixed(2) : -1, vo: p.vault && p.vault.over ? 1 : 0, ve: p.vault ? p.vault.edge.toArray().map(v => +v.toFixed(2)) : undefined, he: p.healT > 0 ? 1 : 0, lk: p.landT > 0 ? +(p.landT / (p.landDur || 0.5)).toFixed(2) : undefined,
     }, '*', sid, batch);
-    const lo = { t: 'lo', list: p.weapons.map(w => ({ id: w.id, att: w.att, sk: w.sk || undefined })) };
-    const key = JSON.stringify(lo.list);
+    const lo = { t: 'lo', list: p.weapons.map(w => ({ id: w.id, att: w.att, sk: w.sk || undefined })), ks: p === PLAYER ? skinFor('knife') || undefined : undefined };
+    const key = JSON.stringify([lo.list, lo.ks]);
     if (key !== p.netLoKey || ++NET.loKeep % 72 === 0) { p.netLoKey = key; netSend(lo, '*', sid); }
     }
     if (batch && batch.length) { netPost({ t: 'sb', a: batch, from: NET.id, to: '*' }); }
@@ -9885,9 +9914,38 @@ const _rf = new V3();
 // 총 모양·총소리·처치 소리·킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션(하늘이 어두워지고 번개가 내리쳐요)
 // 포인트: 게임(매치)을 이기면 10포인트, 40포인트로 스킨 하나
 const SKIN_DEFS = {
-  bolt: { name: '번개', guns: ['aug', 'vector', 'kar98k'], price: 40 },
+  bolt: { name: '번개', guns: ['aug', 'vector', 'kar98k', 'knife'], price: 40 },
 };
-const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k' };
+const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검' };
+function applyKnifeSkin(g) { // 단검: 손잡이는 짙은 남색, 칼날은 전기처럼 빛나는 하늘색
+  g.traverse(o => { if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return; _skC.copy(o.material.color); _skC.getHSL(_skHSL); o.material = _skHSL.l > 0.4 ? SKM.energy : SKM.base; });
+  // 칼날 위를 지지직 돌아다니는 작은 번개 (매 순간 모양이 바뀌어요)
+  const arcs = new THREE.Group(); arcs.userData.arcs = [];
+  for (let a = 0; a < 3; a++) {
+    const segs = [];
+    for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, 1), a === 0 ? SKM.core : SKM.arc); arcs.add(m); segs.push(m); }
+    arcs.userData.arcs.push(segs);
+  }
+  g.add(arcs); SKFX.arcs.push(arcs); if (SKFX.arcs.length > 12) SKFX.arcs.shift();
+  return g;
+}
+const _arcP = [], _arcD = new THREE.Vector3();
+function knifeArcTick() {
+  for (const arcs of SKFX.arcs) {
+    let o = arcs, live = false; while (o) { if (o.isScene) { live = true; break; } o = o.parent; }
+    if (!live) continue;
+    for (const segs of arcs.userData.arcs) {
+      const on = Math.random() < 0.8; segs.forEach(m => m.visible = on); if (!on) continue;
+      const side = Math.random() < 0.5 ? -1 : 1, z0 = rand(-0.06, -0.12), z1 = z0 - rand(0.05, 0.13);
+      for (let i = 0; i <= segs.length; i++) {
+        const k = i / segs.length, p = _arcP[i] || (_arcP[i] = new THREE.Vector3());
+        p.set(side * rand(0.004, 0.02), rand(-0.024, 0.028), lerp(z0, z1, k)); if (i === 0 || i === segs.length) p.x = side * 0.003;
+      }
+      segs.forEach((m, i) => { const a = _arcP[i], b = _arcP[i + 1]; _arcD.copy(b).sub(a); m.position.copy(a).addScaledVector(_arcD, 0.5); m.scale.z = _arcD.length(); m.lookAt(_arcD.add(m.position)); });
+    }
+  }
+}
+function knifeSkinOf(a) { return !a ? null : a === PLAYER ? skinFor('knife') : a.knifeSk || null; }
 function skinData() {
   let s = SETTINGS.skins;
   if (!s || typeof s !== 'object') s = SETTINGS.skins = { pts: 0, own: [], off: {} };
@@ -9915,6 +9973,7 @@ const SKM = {
   mid: new THREE.MeshStandardMaterial({ color: 0x151b40, roughness: 0.3, metalness: 0.75, emissive: 0x0a1240, emissiveIntensity: 0.5 }),
   accent: new THREE.MeshStandardMaterial({ color: 0x1a2466, roughness: 0.35, metalness: 0.65, emissive: 0x16248a, emissiveIntensity: 0.5 }),
   glow: new THREE.MeshBasicMaterial({ color: 0x8ff3ff }),
+  arc: new THREE.MeshBasicMaterial({ color: 0xeef6ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }),
   energy: new THREE.MeshStandardMaterial({ color: 0x48c8ff, roughness: 0.25, metalness: 0.4, emissive: 0x2aa8ff, emissiveIntensity: 0.9 }),
   core: new THREE.MeshBasicMaterial({ color: 0xfff6b0 }),
 };
@@ -9946,7 +10005,7 @@ function skinFeedWeapon(info) {
 .feedrow.sk-bolt{background:linear-gradient(90deg,rgba(38,58,170,.82),rgba(12,16,44,.7));border-left:3px solid #8ff3ff;box-shadow:0 0 12px rgba(110,200,255,.55)}
 .feedrow .skw{color:#c8f9ff;font-weight:700;text-shadow:0 0 6px #4fd7ff,0 0 2px #fff}
 #skinshop .panel{max-width:720px}
-.skcards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.skcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
 .skcard{background:linear-gradient(160deg,#1a2350,#0d1124);border:1px solid #3b56c8;border-radius:6px;padding:12px;text-align:center;cursor:pointer}
 .skcard.sel{border-color:#8ff3ff;box-shadow:0 0 14px rgba(120,220,255,.45)}
 .skcard h4{margin:0 0 6px;color:#e6fbff;font-size:16px}.skcard .st{font-size:12px;color:#9fb3ff;min-height:16px;margin-bottom:8px}
@@ -9956,7 +10015,7 @@ function skinFeedWeapon(info) {
 }
 
 // ---------- 총소리·처치 소리·마무리 모션 ----------
-const SKFX = { roundKills: 0, fin: null };
+const SKFX = { roundKills: 0, fin: null, arcs: [] };
 function skinOnKill(killer, victim, info, roundEnd) {
   if (!info || !info.sk || !killer || killer === victim) return;
   if (killer === PLAYER) AU.boltKill(++SKFX.roundKills);
@@ -10051,6 +10110,7 @@ function skinTick(dt) {
   SKM.glow.color.setRGB(0.56 * fl, 0.95 * fl, 1.0 * Math.min(1.2, fl));
   SKM.core.color.setRGB(1 * fl, 0.96 * fl, 0.7 * fl);
   SKM.energy.emissiveIntensity = 0.55 + 0.55 * fl;
+  if ((SKFX.arcT = (SKFX.arcT || 0) + 1) % 2 === 0) knifeArcTick(); // 단검 번개는 두 프레임마다 모양을 바꿔요
   const F = SKFX.fin; if (!F) return;
   if (G.state === 'pre' || G.state === 'menu' || G.state === 'range') { skinFxClear(); return; } // 다음 라운드엔 절대 남지 않게
   dt = Math.min(dt, 0.05); F.t += dt;
@@ -10098,8 +10158,8 @@ function openSkinShop() {
 function skinPreview() {
   if (!SKSHOP.scene) return;
   if (SKSHOP.model) SKSHOP.scene.remove(SKSHOP.model);
-  const id = SKSHOP.sel, info = buildGunModel(id, fullAttachments(id));
-  applySkin(info, 'bolt');
+  const id = SKSHOP.sel, info = id === 'knife' ? { group: applyKnifeSkin(buildKnifeModel()) } : buildGunModel(id, fullAttachments(id));
+  if (id !== 'knife') applySkin(info, 'bolt');
   const piv = new THREE.Group(), g = info.group; piv.add(g);
   const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new V3()), L = box.getSize(new V3()).length();
   g.position.sub(c); piv.rotation.y = Math.PI / 2;
@@ -10149,6 +10209,21 @@ function skinRefreshPlayer() {
   skinMenuLabel();
 }
 { const _rs = refreshSettingsUI; refreshSettingsUI = function () { _rs(); try { skinMenuLabel(); } catch (e) {} }; } // 로그인/로그아웃하면 포인트 표시도 바꿔요
+// ---------- 특별 포인트: 정해진 계정에 한 번만 주기 (메일 주소는 바로 안 보이게 해시로 비교) ----------
+const SKIN_GIFTS = { '6899da3ef9b08af55a07c4ad91527e63d8016bc94245a9a96fd374ee4f0d3f05': { id: 'g900', pts: 900 } };
+async function skinGiftCheck() {
+  try {
+    const u = authUser(); if (!u || !u.email || !crypto.subtle) return;
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.trim().toLowerCase()));
+    const h = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+    const gift = SKIN_GIFTS[h]; if (!gift || !CLOUD.on) return;
+    const s = skinData(); s.gifts = s.gifts || {};
+    if (s.gifts[gift.id]) return;
+    s.gifts[gift.id] = 1; s.pts += gift.pts; saveSettings(); skinMenuLabel();
+    try { HUD.toast(`⚡ 선물 포인트 ${gift.pts}P 를 받았어요!`); } catch (e) {}
+  } catch (e) { console.warn('[gift]', e); }
+}
+{ const _cl = window.cloudLogin; window.cloudLogin = function (a) { _cl(a); setTimeout(skinGiftCheck, 0); }; }
 
 // ================= 시작 =================
 applyQuality();
