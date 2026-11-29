@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 112; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 113; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1357,6 +1357,7 @@ const AU = (() => {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     try { buildGunSounds(); } catch (e) {}
+    setTimeout(() => { try { prerenderThunder(); } catch (e) {} }, 2500); // 게임 켜고 조금 뒤에 번개 소리를 미리 녹음해 둬요
   }
   function setVol(v) { if (master) master.gain.value = v * 1.2; }
   // 소리 위치 → 음량, 좌우, 먹먹함
@@ -1391,7 +1392,19 @@ const AU = (() => {
     src.connect(f); f.connect(g); g.connect(out); src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
     return f;
   }
-  let _verb = null; const _thBus = [];
+  let _verb = null; const _thBus = [], _pre = {};
+  function prerender(name, dur, fn) { // 소리를 미리 녹음해 둬요 (OfflineAudioContext) → 나중엔 녹음만 틀어서 가볍게
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC || !ctx) return Promise.resolve();
+    const oc = new OC(2, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate), sv = { ctx, master, _verb };
+    const m = oc.createGain(); m.gain.value = 1; m.connect(oc.destination);
+    ctx = oc; master = m; _verb = null;
+    try { fn(); } catch (e) { console.warn('[prerender]', e); } finally { ctx = sv.ctx; master = sv.master; _verb = sv._verb; }
+    return oc.startRendering().then(b => { (_pre[name] = _pre[name] || []).push(b); }).catch(() => {});
+  }
+  function prerenderThunder() { // 큰 번개 2가지 + 작은 번개 2가지 (조금씩 다르게)
+    let p = Promise.resolve();
+    for (const [nm, big, dur] of [['big', true, 8.5], ['small', false, 4.5], ['big', true, 8.5], ['small', false, 4.5]]) p = p.then(() => new Promise(r => setTimeout(r, 300))).then(() => prerender(nm, dur, () => AU.thunderLive(null, big, { vol: 1, pan: 0, lp: 18000, dist: 0 })));
+  }
   let _dark = null;
   function darkCurve() { if (_dark) return _dark; const n = 2048; _dark = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; _dark[i] = Math.tanh(x * 2.5) / Math.tanh(2.5); } return _dark; }
   function epicVerb() { // 웅장한 울림 (넓은 하늘처럼 3.5초 잔향)
@@ -1639,10 +1652,19 @@ const AU = (() => {
       tone(out, t, 0.12, 4200 * k, 900, 0.12, 'sawtooth');
       noise(out, t + 0.12, 0.6, 'lowpass', 220, 0.8, 0.35, 0.05);
     },
-    thunder(pos, big) { // 마무리 모션 번개: 지지직 → 콰앙! → 웅장하게 굴러가는 우르르릉 (울림 포함)
+    thunder(pos, big) { // 번개 소리: 미리 만들어 둔 녹음을 틀어요 (소리 조각 수백 개를 한꺼번에 만들면 소리가 씹혀서)
       if (!ctx) return;
-      const s = spatial(pos), t = ctx.currentTime, v = Math.max(0.55, s.vol) * (big ? 1.5 : 0.75);
-      const bus = ctx.createGain(); bus.gain.value = 1; _thBus.push(bus); if (_thBus.length > 8) _thBus.shift(); const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.25; bus.connect(comp); comp.connect(master); // 너무 커서 찢어지지 않게
+      const L = _pre[big ? 'big' : 'small'];
+      if (!L || !L.length) return this.thunderLive(pos, big);
+      const s = spatial(pos), src = ctx.createBufferSource(); src.buffer = L[Math.floor(Math.random() * L.length)];
+      const g = ctx.createGain(); g.gain.value = Math.max(0.55, s.vol); src.connect(g);
+      if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = clamp(s.pan * 0.6, -1, 1); g.connect(pn); pn.connect(master); } else g.connect(master);
+      _thBus.push(g); if (_thBus.length > 8) _thBus.shift(); src.start();
+    },
+    thunderLive(pos, big, S) { // (실제 소리 만들기. 처음 한 번은 바로, 그 뒤엔 미리 녹음해 둔 걸 써요)
+      if (!ctx) return;
+      const s = S || spatial(pos), t = ctx.currentTime, v = Math.max(0.55, s.vol) * (big ? 1.5 : 0.75);
+      const bus = ctx.createGain(); bus.gain.value = 1; if (!S) { _thBus.push(bus); if (_thBus.length > 8) _thBus.shift(); } const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.25; bus.connect(comp); comp.connect(master); // 너무 커서 찢어지지 않게
       const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = big ? 0.75 : 0.5; bus.connect(send); send.connect(verb); }
       const out = (pan, lp) => { const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp || 18000; g.connect(f);
         if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); f.connect(p); p.connect(bus); } else f.connect(bus); return g; };
@@ -1744,6 +1766,7 @@ const AU = (() => {
       noise(bus, t, 0.6, 'lowpass', 500, 0.8, 0.9, 0.005); longNoise(bus, t + 0.1, 2.5, 'lowpass', 110, 0.8, 0.6, 0.2);
       [392, 466, 587, 784, 932].forEach((f, i) => tone(bus, t + 0.15 + i * 0.09, 1.4, f, f * 0.99, 0.1, 'sine'));
     },
+    preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
       if (!ctx) return; const t = ctx.currentTime;
       for (const b of _thBus) { try { b.gain.cancelScheduledValues(t); b.gain.setValueAtTime(b.gain.value, t); b.gain.linearRampToValueAtTime(0, t + 0.6); } catch (e) {} }
@@ -10638,7 +10661,7 @@ function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래�
 }
 // ---------- 자세히 보기(Y) 스킨 효과: 번개 = 총 전체에 번개가 파지지직 / 블랙홀 = 총 옆에 작은 블랙홀이 생겨 빛을 빨아들여요 ----------
 const INSP = { g: null, sk: null, host: null, zapT: 0 };
-function inspectFxClear() { if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) === 'void') INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
+function inspectFxClear() { if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) === 'void') INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
 function inspectSkinOf(p) { return p.mode === 'fist' ? skinFor('knife') : p.mode === 'gun' && p.w ? p.w.sk : null; }
 function inspectFxTick(dt) {
   const p = PLAYER, on = p && p.inspectT > 0 && !p.dead && !CAM.tpp, sk = on ? inspectSkinOf(p) : null;
@@ -10662,17 +10685,19 @@ function inspectFxTick(dt) {
       INSP.arcs = [];
       for (let a = 0; a < 26; a++) { const segs = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 1), a % 4 === 0 ? (SM.core || SKM.core) : a % 2 ? (SM.glow || SKM.glow) : (SM.arc || SKM.arc)); m.frustumCulled = false; m.renderOrder = 6; g.add(m); segs.push(m); } INSP.arcs.push(segs); }
       INSP.light = new THREE.PointLight(INSP.P.glow, 0, 0.8); g.add(INSP.light);
-    } else { // 블랙홀
-      const c = box.getCenter(new V3()), sz = box.getSize(new V3()), H = new THREE.Group();
-      const kn = p.mode === 'fist'; H.position.set(c.x - (kn ? 0.05 : sz.x * 0.5 + 0.06), c.y + sz.y * 0.5 + (kn ? 0.02 : 0.03), c.z); if (kn) H.scale.setScalar(0.5); INSP.hs = kn ? 0.5 : 1; g.add(H); INSP.hole = H;
-      H.add(new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+    } else { // 블랙홀: 화면 왼쪽 위(카메라 기준)에 작은 블랙홀이 떠서 총에서 빛가루를 빨아들여요 (총이 길어도 늘 보이게)
+      const kn = p.mode === 'fist', g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2;
+      const H = new THREE.Group(); H.position.set(kn ? 0.06 : -0.1, kn ? 0.05 : 0.065, -0.42); g2.add(H); INSP.hole = H; INSP.hs = kn ? 0.7 : 1;
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1 })); H.add(core);
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('ring', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); ring.scale.setScalar(0.065); H.add(ring);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(0.22); H.add(glow); INSP.glow = glow;
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(0.2); H.add(glow); INSP.glow = glow;
       const disk = new THREE.Mesh(new THREE.RingGeometry(0.026, 0.085, 64), new THREE.MeshBasicMaterial({ map: vTex('disk', sk), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); disk.rotation.x = -1.2; H.add(disk); INSP.disk = disk;
+      H.traverse(o => { if (o.material) { o.material.depthTest = false; o.frustumCulled = false; } }); glow.renderOrder = 20; disk.renderOrder = 21; core.renderOrder = 22; ring.renderOrder = 23; // 총에 가려지지 않게
+      INSP.spawn = (v) => { host.localToWorld(v.set(rand(box.min.x, box.max.x), rand(box.min.y, box.max.y), rand(box.min.z, box.max.z))); return VM.root.worldToLocal(v); };
       const N = 140, arr = new Float32Array(N * 3); INSP.pp = [];
-      for (let i = 0; i < N; i++) INSP.pp.push({ p: new V3(rand(box.min.x, box.max.x), rand(box.min.y, box.max.y), rand(box.min.z, box.max.z)), s: rand(0.5, 1.4) });
+      for (let i = 0; i < N; i++) INSP.pp.push({ p: INSP.spawn(new V3()), s: rand(0.5, 1.4) });
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-      INSP.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: INSP.P.part, size: 0.0035, map: vTex('glow', sk), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); INSP.parts.frustumCulled = false; g.add(INSP.parts);
+      INSP.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: INSP.P.part, size: 0.0035, map: vTex('glow', sk), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); INSP.parts.frustumCulled = false; INSP.parts.renderOrder = 24; g2.add(INSP.parts);
       try { AU.voidSwing(null, true); AU.voidKill(1); } catch (e) {}
     }
   }
@@ -10697,7 +10722,7 @@ function inspectFxTick(dt) {
     const hp = INSP.hole.position, arr = INSP.parts.geometry.attributes.position.array; INSP.parts.material.opacity = w;
     INSP.pp.forEach((q, i) => { // 총에서 빛가루가 소용돌이치며 블랙홀로 빨려 들어가요
       const d = _arcD.copy(hp).sub(q.p), L = d.length();
-      if (L < 0.02) q.p.set(rand(box.min.x, box.max.x), rand(box.min.y, box.max.y), rand(box.min.z, box.max.z));
+      if (L < 0.02) INSP.spawn(q.p);
       else { const t = new V3(-d.z, 0, d.x).normalize(); q.p.addScaledVector(d.normalize(), dt * 0.18 * q.s / Math.max(0.15, L * 3)).addScaledVector(t, dt * 0.12 * q.s); }
       arr[i * 3] = q.p.x; arr[i * 3 + 1] = q.p.y; arr[i * 3 + 2] = q.p.z;
     });
