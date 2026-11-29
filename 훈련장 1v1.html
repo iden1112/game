@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 125; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 126; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10920,7 +10920,7 @@ function inspectFxTick(dt) {
       for (let i = 0; i < 90; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); m.renderOrder = 20; g2.add(m); INSP.flames.push({ m, life: 0, max: 1, sc: 0.03 }); }
       INSP.light = new THREE.PointLight(INSP.P.light, 0, 0.9); g2.add(INSP.light);
       INSP.spawnV = (v) => { const a = INSP.verts[Math.floor(Math.random() * INSP.verts.length)]; host.localToWorld(v.copy(a)); return VM.root.worldToLocal(v); };
-      INSP.crT = 0; try { AU.fireKill(1); } catch (e) {}
+      INSP.crT = 0;
     } else { // 블랙홀: 예전처럼 총(칼) 옆에 붙어서 같이 움직여요. 긴 총도 화면에 보이게 손 가까운 쪽에 붙여요
       const c = box.getCenter(new V3()), sz = box.getSize(new V3()), H = new THREE.Group();
       const kn = p.mode === 'fist'; H.position.set(c.x, (kn ? c.y + sz.y * 0.5 + 0.03 : box.max.y + 0.045), kn ? c.z : clamp(c.z, -0.12, 0.04)); // 총(칼) 바로 위, 손 가까운 쪽 → 폰처럼 화면이 좁아도 총 근처에 보여요
@@ -10935,7 +10935,7 @@ function inspectFxTick(dt) {
       for (let i = 0; i < N; i++) INSP.pp.push({ p: INSP.spawn(new V3()), s: rand(0.5, 1.4) });
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
       INSP.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: INSP.P.part, size: 0.0035, map: vTex('glow', sk), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })); INSP.parts.frustumCulled = false; INSP.parts.renderOrder = 24; g.add(INSP.parts);
-      try { AU.voidSwing(null, true); AU.voidKill(1); } catch (e) {}
+      try { AU.voidSwing(null, true); } catch (e) {}
     }
   }
   const box = INSP.box;
