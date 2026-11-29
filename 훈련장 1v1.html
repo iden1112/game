@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 110; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 111; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5604,20 +5604,38 @@ const vmGlove = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.7
 const vmSleeve = new THREE.MeshStandardMaterial({ color: 0x3b4652, roughness: 0.9 });
 // 1인칭 손: 손바닥 + 손가락 4개(마디 3개씩 손잡이를 감싸요) + 엄지. 손잡이는 이 손의 y축 방향 (반지름 약 1.5cm)
 const _hBox = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-function buildVMHand(mat, opt = {}) {
+const _rbCache = {};
+function roundBoxGeo(w, h, d, rad) { // 모서리가 둥근 상자 (손등·손목)
+  const key = [w, h, d, rad].join(); if (_rbCache[key]) return _rbCache[key];
+  const geo = new THREE.BoxGeometry(w, h, d, 6, 8, 6), pa = geo.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3(), hx = w / 2 - rad, hy = h / 2 - rad, hz = d / 2 - rad;
+  for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); c.set(clamp(v.x, -hx, hx), clamp(v.y, -hy, hy), clamp(v.z, -hz, hz)); const n = v.sub(c); if (n.lengthSq() > 1e-12) n.setLength(rad); c.add(n); pa.setXYZ(i, c.x, c.y, c.z); }
+  geo.computeVertexNormals(); return (_rbCache[key] = geo);
+}
+function buildVMHand(mat, opt = {}) { // 사진(손잡이를 꽉 쥔 주먹)을 보고 만든 손: 굵고 둥근 마디, 손잡이 앞을 덮는 엄지, 두툼한 손바닥 아래쪽
   const g = new THREE.Group(), r = opt.r || 0.016;
-  const ball = (p, rad) => { const m = new THREE.Mesh(new THREE.SphereGeometry(rad, 8, 6), mat); m.position.copy(p); g.add(m); };
-  const chain = (pts, r0, r1) => { // 손가락: 마디마디 둥근 관절로 이어요
-    for (let i = 0; i < pts.length - 1; i++) { const k0 = lerp(r0, r1, i / (pts.length - 1)), k1 = lerp(r0, r1, (i + 1) / (pts.length - 1)); g.add(limbMesh(pts[i], pts[i + 1], k0, k1, mat)); ball(pts[i + 1], k1); }
-    ball(pts[0], r0);
-  };
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.078, 0.06), mat); palm.position.set(r + 0.013, -0.004, 0.012); g.add(palm);
-  const heel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), mat); heel.scale.set(0.55, 1.2, 0.9); heel.position.set(r + 0.01, -0.01, 0.034); g.add(heel);
-  for (let i = 0; i < 4; i++) {
-    const y = 0.026 - i * 0.0178, sh = i === 3 ? 0.82 : i === 0 ? 0.95 : 1, fr = 0.0082 * (i === 3 ? 0.88 : 1);
-    chain([new V3(r + 0.012, y, -0.016), new V3(r + 0.007, y, -r - 0.011 * sh), new V3(-r * 0.2, y - 0.001, -r - 0.012 * sh), new V3(-r - 0.006 * sh, y - 0.002, -0.004 * sh)], fr * 1.05, fr * 0.85);
+  const SG = new THREE.SphereGeometry(1, 12, 9);
+  const ball = (p, sx, sy = sx, sz = sx) => { const m = new THREE.Mesh(SG, mat); m.position.copy(p); m.scale.set(sx, sy, sz); g.add(m); return m; };
+  const cap = (a, b, ra, rb) => { g.add(limbMesh(a, b, ra, rb, mat)); ball(b, rb); }; // 둥근 끝이 있는 마디
+  // 손등·손바닥: 모서리가 둥근 납작한 판 + 손가락 뿌리 마디 줄 + 두툼한 손바닥 아래쪽
+  const palm = new THREE.Mesh(roundBoxGeo(0.026, 0.07, 0.06, 0.009), mat); palm.position.set(r + 0.012, 0.0, 0.026); g.add(palm);
+  cap(new V3(r + 0.013, 0.03, -0.002), new V3(r + 0.013, -0.031, -0.002), 0.0105, 0.0098); // 주먹 쥐면 튀어나오는 손가락 뿌리 마디 줄
+  ball(new V3(r + 0.004, -0.022, 0.034), 0.014, 0.018, 0.024);   // 손바닥 아래쪽 두툼한 살 (새끼손가락 쪽)
+  const wr = new THREE.Mesh(roundBoxGeo(0.028, 0.052, 0.04, 0.011), mat); wr.position.set(r + 0.01, -0.003, 0.06); g.add(wr); // 손목 (아래팔로 이어져요)
+  // 손가락 4개: 검지(위)→새끼(아래). 첫째 마디는 앞으로, 둘째 마디는 손잡이 앞을 가로질러, 끝마디는 안으로 말려 들어가요
+  const F = [ // [높이, 굵기, 길이]
+    [0.026, 0.0096, 1.0], [0.0075, 0.0100, 1.05], [-0.011, 0.0095, 1.0], [-0.028, 0.0084, 0.86],
+  ];
+  for (const [y, fr, L] of F) {
+    const k0 = new V3(r + 0.014, y, -0.004);                     // 손등 쪽 큰 마디 (주먹 쥐면 튀어나와요)
+    const k1 = new V3(r + 0.008, y - 0.001, -r - 0.012 * L);      // 둘째 마디 (주먹 앞면 모서리)
+    const k2 = new V3(-r * 0.35, y - 0.002, -r - 0.013 * L);     // 셋째 마디
+    const tip = new V3(-r - 0.004, y - 0.003, -0.004 * L);         // 손끝 (손바닥 쪽으로 말려 숨어요)
+    cap(k0, k1, fr * 1.08, fr * 1.04); cap(k1, k2, fr * 1.02, fr * 0.96); cap(k2, tip, fr * 0.94, fr * 0.82);
   }
-  chain([new V3(r + 0.008, 0.03, 0.022), new V3(r * 0.3, 0.046, 0.0), new V3(-r - 0.002, 0.044, -0.012)], 0.0105, 0.0085); // 엄지: 위에서 감싸요
+  // 엄지: 손바닥 옆에서 올라와 검지 둘째 마디 앞을 가로질러 덮어요 (사진처럼)
+  const t0 = new V3(r + 0.012, 0.016, 0.03), t1 = new V3(r + 0.004, 0.04, 0.004), t2 = new V3(r * 0.25, 0.042, -r - 0.022), t3 = new V3(-r * 0.75, 0.036, -r - 0.024);
+  cap(t0, t1, 0.0135, 0.0118); cap(t1, t2, 0.0115, 0.0105); cap(t2, t3, 0.0102, 0.0088);
+  ball(t3.clone().add(new V3(-0.002, 0.002, 0)), 0.0085, 0.007, 0.0095); // 엄지 손톱 쪽 끝
   if (opt.mirror) g.scale.x = -1;
   return g;
 }
