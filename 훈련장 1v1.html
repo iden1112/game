@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 108; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 109; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5160,7 +5160,13 @@ class Actor {
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
     if (this.isPlayer) { AU.punch(!!best); if (knifeSkinOf(this)) { skinSwingSnd(knifeSkinOf(this), null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } }
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch', k: stab ? 1 : 0, sd: this.punchSide ? 1 : 0 }, '*', this.isPlayer ? NET.id : this.netId);
-    if (best) bulletHit({ owner: this, st: FIST_ST, dmg: this.punchDmg || KNIFE_DMG, dist: 1 }, best, bp, o.clone().addScaledVector(d, bs * 1.9), d.clone());
+    if (best) {
+      // 뒤에서 찌르면 데미지 2배 (상대가 보는 방향의 반대쪽에서 맞혔을 때)
+      const fx = -Math.sin(best.yaw || 0), fz = -Math.cos(best.yaw || 0), ax = this.pos.x - best.pos.x, az = this.pos.z - best.pos.z, al = Math.hypot(ax, az) || 1;
+      const back = (fx * ax + fz * az) / al < -0.35;
+      if (back && this.isPlayer) HUD.toast('백스탭! 데미지 2배');
+      bulletHit({ owner: this, st: FIST_ST, dmg: (this.punchDmg || KNIFE_DMG) * (back ? 2 : 1), dist: 1 }, best, bp, o.clone().addScaledVector(d, bs * 1.9), d.clone());
+    }
   }
   pushProneBody() {
     const f = _pv1.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
