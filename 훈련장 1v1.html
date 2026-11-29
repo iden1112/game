@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 93; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 94; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2945,7 +2945,7 @@ function gunExtras(g, id, o) {
 
 function addScope(g, scope, yOff, zc, info, small) {
   const base = small ? 0.072 : 0.07;
-  const s = new THREE.Group(); g.add(s);
+  const s = new THREE.Group(); s.userData.scope = true; g.add(s); // (스킨: 조준경은 빛나지 않게 표시)
   if (scope === 'reddot') { // 배그 레드 도트: 짧은 원통형 조준기 (마운트 위, 오른쪽에 밝기 다이얼)
     const y = base + 0.034, r = 0.0175, L = 0.05;
     s.add(M(BX(0.028, 0.008, 0.05), GUNMAT.black, 0, base + 0.004, zc));                // 레일 마운트
@@ -5487,10 +5487,20 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    // 발로란트처럼: 손목은 아래팔과 일직선, 손잡이는 주먹 안에 가로로 쥐고, 칼날은 앞·위로
-    const fist = buildVMHand(vmGlove, { r: 0.026, mirror: true }); fist.quaternion.setFromAxisAngle(new V3(0, 1, -1).normalize(), Math.PI); fist.position.set(0, 0.004, 0.03); hand.add(fist);
-    hand.add(limbMesh(new V3(0.006, -0.045, 0.035), new V3(0.06, -0.36, 0.17), 0.036, 0.045, vmSleeve)); // 아래팔: 손목에서 곧게 아래로 (화면 밖으로)
-    const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); hand.add(k);
+    // 발로란트처럼: 칼날은 왼쪽 위 앞으로, 칼 옆면(무늬 있는 면)이 보이고, 손등과 엄지가 보이게 쥐어요. 손목은 아래팔과 일직선
+    const KB = window.__kbasis || {};
+    const D = new V3(...(KB.d || [-0.5, 0.42, -0.76])).normalize();                 // 칼끝 방향
+    const N0 = new V3(...(KB.n || [0.25, 0.15, 1])); const N = N0.addScaledVector(D, -N0.dot(D)).normalize(); // 칼 옆면이 바라보는 방향 (카메라 쪽)
+    const kz = D.clone().negate(), ky = new V3().crossVectors(kz, N).normalize(), kx = new V3().crossVectors(ky, kz);
+    const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25);
+    k.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(kx, ky, kz)); hand.add(k);
+    const gc = new V3(0, 0, 0.025 * 1.25).applyQuaternion(k.quaternion);            // 손잡이 가운데
+    const W0 = new V3(...(KB.w || [0.35, -0.75, 0.55])); const W = W0.addScaledVector(D, -W0.dot(D)).normalize(); // 손목 방향 (아래팔 쪽)
+    const hy = D.clone(), hz = W.clone(), hx = new V3().crossVectors(hy, hz);
+    const fist = buildVMHand(vmGlove, { r: 0.024, mirror: !!KB.m });
+    fist.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hy, hz)); fist.position.copy(gc); hand.add(fist);
+    const wr = gc.clone().addScaledVector(W, 0.05);
+    hand.add(limbMesh(wr, wr.clone().addScaledVector(W, 0.38), 0.034, 0.045, vmSleeve)); // 아래팔: 손목에서 곧게
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -5775,17 +5785,17 @@ function updateViewmodel(dt, hsp) {
   if (p.mode === 'fist' && VM.knife) {
     g.position.set(bob * 0.01, VM.switchY + bob2 * 0.008, 0);
     const h = VM.knife, t = p.punchT > 0 ? clamp(1 - p.punchT / (p.punchDur || 0.3), 0, 1) : 0;
-    let x = 0.21, y = -0.17, z = -0.46, rx = 0.55, ry = -0.2, rz = 0.4; // 발로란트처럼 칼날을 세워 들고, 손목은 아래팔과 일직선
+    let x = 0.25, y = -0.21, z = -0.6, rx = 0, ry = 0, rz = 0; // 기본 자세 (칼·손 방향은 만들 때 정해 둬요)
     if (t > 0 && p.punchKind === 'stab') { // 우클릭 찌르기: 뒤로 크게 당겼다가 → 앞으로 쭉 → 천천히 돌아오기
       const back = smooth01(Math.min(1, t / 0.3)) * (1 - smooth01(clamp((t - 0.3) / 0.12, 0, 1)));
       const thrust = smooth01(clamp((t - 0.3) / 0.14, 0, 1)) * (1 - smooth01(clamp((t - 0.55) / 0.45, 0, 1)));
       x += back * 0.04 - thrust * 0.12; y += back * 0.05 + thrust * 0.07; z += back * 0.12 - thrust * 0.26;
-      rx += back * 0.35 - thrust * 0.35; ry += thrust * 0.12; rz += back * 0.2 + thrust * 0.15;
+      rx += back * 0.25 - thrust * 0.25; ry += back * 0.25 - thrust * 0.95; rz += back * 0.15 - thrust * 0.2; // 찌를 땐 칼끝이 정면을 향해요
     } else if (t > 0) { // 좌클릭 휘두르기: 오른쪽 위 → 왼쪽 아래 / 다음엔 반대로 (번갈아)
       const s = smooth01(Math.min(1, t / 0.55)), back = smooth01(clamp((t - 0.55) / 0.45, 0, 1)), dir = p.punchSide ? 1 : -1;
       const sx = dir > 0 ? lerp(0.3, -0.12, s) : lerp(-0.08, 0.3, s), sy = dir > 0 ? lerp(-0.08, -0.25, s) : lerp(-0.1, -0.22, s);
-      x = lerp(sx, 0.2, back); y = lerp(sy, -0.17, back); z = lerp(-0.56, -0.46, back); rx = lerp(0.35, 0.55, back);
-      ry = lerp(dir > 0 ? lerp(-0.3, 0.9, s) : lerp(0.9, -0.4, s), -0.2, back); rz = lerp(dir > 0 ? lerp(-1.0, -0.3, s) : lerp(-0.2, -1.1, s), 0.4, back);
+      x = lerp(sx, 0.25, back); y = lerp(sy, -0.21, back); z = lerp(-0.66, -0.6, back); rx = lerp(-0.1, 0, back);
+      ry = lerp(dir > 0 ? lerp(-0.5, 0.7, s) : lerp(0.7, -0.5, s), 0, back); rz = lerp(dir > 0 ? lerp(-0.6, 0.3, s) : lerp(0.3, -0.6, s), 0, back);
     }
     h.position.set(x, y, z); h.rotation.set(rx, ry, rz);
     return;
@@ -6527,6 +6537,7 @@ const HUD = {
     UI('ret', 'style.display', dotOn ? 'block' : 'none'); if (dotOn) UI('ret', 'className', 'r-' + scope + (rv ? ' rv' + rv : ''));
     const isSG = p.mode === 'gun' && w && w.stats.cat === 'SG';
     const showSG = isSG && !p.dead && !(p.sprint && Math.hypot(p.vel.x, p.vel.z) > 3);
+    document.documentElement.classList.toggle('aiming', p.adsT > 0.5 && p.mode === 'gun' && !p.dead);
     const showCross = !isSG && !(p.adsT > 0.5 && CAM.blend < 0.5) && !p.dead && p.mode === 'gun' && !(p.sprint && Math.hypot(p.vel.x, p.vel.z) > 3);
     UI('cross', 'style.display', showCross ? 'block' : 'none');
     UI('sgc', 'style.display', showSG ? 'block' : 'none');
@@ -8851,7 +8862,8 @@ const TOUCH = (() => {
 #tc .joyhint{position:absolute;left:4%;bottom:6%;width:34%;height:46%;border-radius:18px;border:1px dashed rgba(255,255,255,.18);pointer-events:none;
   color:rgba(255,255,255,.35);font:600 12px system-ui;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;box-sizing:border-box}
 html.touch #help{display:none!important}
-html.touch #weapon{right:auto!important;left:50%!important;transform:translateX(-50%) scale(.8);bottom:auto!important;top:118px!important;text-align:center;transform-origin:top center}
+html.touch.aiming #weapon{opacity:0!important}
+html.touch #weapon{transition:opacity .15s;right:auto!important;left:50%!important;transform:translateX(-50%) scale(.8);bottom:auto!important;top:118px!important;text-align:center;transform-origin:top center}
 html.touch #slots{display:none}
 html.touch body{overscroll-behavior:none}
 `;
@@ -10030,6 +10042,8 @@ function applySkin(info, sk) {
     if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.geometry) return;
     const m = o.material;
     if (m.transparent || m.isMeshBasicMaterial || (m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0)) return; // 조준경 렌즈·점 같은 건 그대로
+    let inScope = false; for (let q = o.parent; q && q !== g; q = q.parent) if (q.userData.scope) { inScope = true; break; }
+    if (inScope) return; // 조준경은 원래 모습 그대로 (조준할 때 눈앞이 번쩍이고 파랗게 보이던 것 고침)
     _skC.copy(m.color); _skC.getHSL(_skHSL);
     // 부품 크기: 가는 막대(총열·레일)만 빛나는 하늘색, 큰 판은 짙은 남색 (예전엔 AUG 몸통이 하얗게 보였어요)
     o.geometry = o.geometry.clone(); o.geometry.computeBoundingBox();
