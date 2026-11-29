@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 119; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 120; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5709,13 +5709,13 @@ function buildViewmodel() {
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
     { // 망치처럼 쥐기 (사진처럼): 손잡이는 주먹을 가로질러 앞쪽 위로, 엄지는 손잡이 위에서 칼날 쪽, 손은 손잡이 오른쪽, 손목·아래팔은 아래 뒤로
-      const KH = { w: [0.15, -1, 0.55], m: true };
+      const KH = { w: [0.9, -0.4, 0.6], m: true };
       const D = new V3(0, Math.sin(0.28), -Math.cos(0.28)).normalize();            // 칼 손잡이 방향 (칼날 쪽)
       const W = new V3(...KH.w); W.addScaledVector(D, -W.dot(D)).normalize();       // 손목 방향 (손잡이와 직각)
       const fist = buildVMHand(vmGlove, { r: 0.016, mirror: KH.m });
       const X = new V3().crossVectors(D, W); fist.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, D, W)); fist.position.set(0, 0, 0.012);
       hand.add(fist);
-      const wr = new V3(0, 0, 0.012).addScaledVector(W, 0.06); hand.add(limbMesh(wr, wr.clone().addScaledVector(W, 0.42).add(new V3(0.04, 0, 0)), 0.034, 0.045, vmSleeve)); // 아래팔: 손목에서 곧게
+      const wr = new V3(0, 0, 0.012).addScaledVector(W, 0.06); hand.add(limbMesh(wr, wr.clone().addScaledVector(W, 0.42), 0.034, 0.045, vmSleeve)); // 아래팔: 손목에서 꺾이지 않고 곧게 (화면 오른쪽 아래로)
     }
     const k = makeKnifeModel(skinFor('knife')); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
