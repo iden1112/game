@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 91; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 92; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1593,12 +1593,18 @@ const AU = (() => {
       noise(out, t, 0.14, 'bandpass', 2600, 1.4, 0.32 * s.vol, 0.04);
       if (hit) { noise(out, t + 0.07, 0.07, 'lowpass', 700, 1, 0.8 * s.vol); tone(out, t + 0.07, 0.07, 160, 70, 0.45 * s.vol); }
     },
-    boltShot(pos, local) { // 번개 스킨 총소리: 탕 소리 위에 찌직- 전기 튀는 소리
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 120) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.55 : 0.4) * s.vol;
-      tone(out, t, 0.09, rand(2600, 3200), 380, v * 0.5, 'sawtooth');
-      noise(out, t + 0.005, 0.07, 'highpass', 4200, 0.7, v * 0.9);
-      for (let i = 0; i < 3; i++) noise(out, t + 0.03 + i * 0.022 + Math.random() * 0.01, 0.025, 'bandpass', rand(2500, 6000), 6, v * 0.7);
-      tone(out, t + 0.02, 0.16, 140, 55, v * 0.45, 'square');
+    boltShot(pos, local, id) { // 번개 스킨 총소리: 총마다 다른 낮은 '쾅-지직' (벡터는 조금 높게)
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.6 : 0.45) * s.vol;
+      const Q = {
+        aug: { z0: 1100, z1: 160, b0: 120, b1: 42, lo: 700, hi: 2100, n: 4, rum: 0.55, len: 0.2 },
+        vector: { z0: 2300, z1: 420, b0: 190, b1: 85, lo: 1500, hi: 3800, n: 3, rum: 0.22, len: 0.12 },
+        kar98k: { z0: 700, z1: 70, b0: 80, b1: 28, lo: 450, hi: 1500, n: 6, rum: 1.3, len: 0.36 },
+      }[id] || { z0: 1100, z1: 160, b0: 120, b1: 42, lo: 700, hi: 2100, n: 4, rum: 0.5, len: 0.2 };
+      tone(out, t, Q.len, Q.z0, Q.z1, v * 0.32, 'triangle');                 // 위이잉- 내려가는 전기
+      tone(out, t, Q.len * 1.3, Q.b0, Q.b1, v * 0.55, 'square');            // 낮게 웅- (전기 울림)
+      noise(out, t, Q.len * 0.8, 'lowpass', Q.lo * 0.6, 0.9, v * 0.5);     // 쾅 몸통
+      for (let i = 0; i < Q.n; i++) noise(out, t + 0.02 + i * rand(0.02, 0.04), rand(0.02, 0.04), 'bandpass', rand(Q.lo, Q.hi), rand(3, 7), v * rand(0.45, 0.8)); // 지지직
+      noise(out, t + 0.05, Q.rum, 'lowpass', 160, 0.7, v * 0.45, 0.04);    // 낮은 우르릉 꼬리
     },
     knifeZap(pos, local) { // 번개 단검 휘두르기: 파지직!
       if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.7 : 0.5) * s.vol;
@@ -2483,7 +2489,7 @@ const CAT_INFO = {
 };
 const WEAPONS = {};
 // 단검 (X) — 주먹 대신. 배그 근접무기처럼 몸 60 (머리 1.5배)
-const KNIFE_DMG = 60;
+const KNIFE_DMG = 50, KNIFE_STAB_DMG = 75; // 휘두르기 50 / 찌르기 75 (발로란트처럼)
 CAT_INFO.FIST = { body: 1.0, head: 1.5, limb: 0.8, hip: 0, ads: 0, adsTime: 0.2, move: 1.1, falloff: [100, 200, 1] };
 const FIST_ST = { def: { id: 'fist', name: '단검', cat: 'FIST', dmg: KNIFE_DMG, vel: 0 }, cat: 'FIST' };
 function buildKnifeModel() { // 칼날이 -z(앞)으로 향해요
@@ -5002,8 +5008,11 @@ class Actor {
     const km = buildKnifeModel(); km.scale.setScalar(1.3); if (knifeSkinOf(this)) applyKnifeSkin(km); this.soldier.setGun(km); this.soldier.setArms('HG');
     if (this.onEquip) this.onEquip();
   }
-  punch() { // 단검 찌르기 / 베기 (번갈아)
-    this.punchCD = 0.6; this.punchT = 0.3; this.punchSide = !this.punchSide;
+  punch(kind) { // 단검 (발로란트처럼): 좌클릭 휘두르기(빠르고 약하게, 좌우 번갈아) / 우클릭 찌르기(느리고 세게)
+    const stab = kind === 'stab';
+    this.punchKind = stab ? 'stab' : 'slash'; this.punchDur = stab ? 0.55 : 0.32; this.punchT = this.punchDur;
+    this.punchCD = stab ? 0.95 : 0.45; if (!stab) this.punchSide = !this.punchSide;
+    this.punchDmg = stab ? KNIFE_STAB_DMG : KNIFE_DMG;
     const o = new V3(), d = new V3(); this.getAim(o, d);
     const e = o.clone().addScaledVector(d, 1.9);
     let best = null, bp = null, bs = 9;
@@ -5014,9 +5023,9 @@ class Actor {
       if (h && h.s < bs) { bs = h.s; best = a; bp = h.part; }
     }
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
-    if (this.isPlayer) { AU.punch(!!best); if (knifeSkinOf(this)) AU.knifeZap(null, true); }
-    if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch' }, '*', this.isPlayer ? NET.id : this.netId);
-    if (best) bulletHit({ owner: this, st: FIST_ST, dmg: KNIFE_DMG, dist: 1 }, best, bp, o.clone().addScaledVector(d, bs * 1.9), d.clone());
+    if (this.isPlayer) { AU.punch(!!best); if (knifeSkinOf(this)) { AU.knifeZap(null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } }
+    if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch', k: stab ? 1 : 0, sd: this.punchSide ? 1 : 0 }, '*', this.isPlayer ? NET.id : this.netId);
+    if (best) bulletHit({ owner: this, st: FIST_ST, dmg: this.punchDmg || KNIFE_DMG, dist: 1 }, best, bp, o.clone().addScaledVector(d, bs * 1.9), d.clone());
   }
   pushProneBody() {
     const f = _pv1.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -5150,7 +5159,7 @@ class Actor {
     s.animate({ wallK: this.wallK, speed: hsp, stance: this.stance, sprint: this.sprint && hsp > 3, air: !this.onGround && !this.vault, lean: this.lean, pitch: this.pitch, dead: this.dead, stanceH: s.body.position.y, reloadT: this.reloadT > 0 ? 1 - this.reloadT / (this.reloadDur || 1) : 0, vault: this.vault ? Math.min(1, this.vault.t) : (this.netVault >= 0 ? this.netVault : -1), vaultOver: this.vault ? this.vault.over : !!this.netVaultOver, vaultEdge: this.vault ? this.vault.edge : this.netEdge || null, yaw: this.yaw, proneTr: this.proneLock > 0 ? { p: 1 - this.proneLock / this.proneDur, down: this.stance === 'prone' } : null, thr: this.throwAnimT > 0 ? 1 - this.throwAnimT / 0.5 : 0, thrUnder: this.throwUnder, heal: this.healT > 0 || !!this.netHeal, landK: this.landT > 0 ? this.landT / (this.landDur || 0.5) : (this.netLand || 0), pinUp: this.mode === 'throw' && this.pin }, dt);
     { // 3인칭 단검: 찌를 때 팔과 칼이 앞으로 쭉
       if (this.remote && this.punchT > 0) this.punchT = Math.max(0, this.punchT - dt);
-      const k = this.mode === 'fist' && this.punchT > 0 ? Math.sin(clamp(1 - this.punchT / 0.3, 0, 1) * Math.PI) : 0;
+      const k = this.mode === 'fist' && this.punchT > 0 ? Math.sin(clamp(1 - this.punchT / (this.punchDur || 0.3), 0, 1) * Math.PI) * (this.punchKind === 'stab' ? 1.2 : 0.8) : 0;
       s.arms.position.z = s.gunMount.position.z = -k * 0.32; s.arms.position.y = k * 0.05;
     }
     soldierHitboxes(s, this.hitbox);
@@ -5285,7 +5294,10 @@ class Actor {
     if (this.mode === 'throw') { this.updateThrow(dt); return; }
     if (this.mode === 'fist') { // 맨손 공격
       this.punchCD = Math.max(0, (this.punchCD || 0) - dt); this.punchT = Math.max(0, (this.punchT || 0) - dt);
-      if ((this.triggerEdge || this.trigger) && this.punchCD <= 0 && this.switchT <= 0 && !this.vault && !this.dead) this.punch();
+      if (this.punchCD <= 0 && this.switchT <= 0 && !this.vault && !this.dead) {
+        if (this.stabReq) this.punch('stab'); else if (this.triggerEdge || this.trigger) this.punch('slash');
+      }
+      if (this.punchCD > 0.2) this.stabReq = false;
       this.triggerEdge = false; return;
     }
     if (!w) return;
@@ -5344,7 +5356,7 @@ class Actor {
     this.applyRecoil(vk * DEG, hk * DEG);
     // 소리 + 화염
     const muz = this.muzzleWorld(new V3());
-    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id); if (w.sk) AU.boltShot(muz, this.isPlayer);
+    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id); if (w.sk) AU.boltShot(muz, this.isPlayer, def.id);
     if (def.cat !== 'XB') muzzleFlash(muz, dir, def.cat === 'SR' || def.cat === 'SG' || def.cat === 'LMG', st.flashHidden);
     else if (w.mag <= 0) { this.cooldown = 0.35; setTimeout(() => { if (this.w === w && w.mag <= 0) this.startReload(); }, 350); } // 석궁: 쏘면 바로 다시 장전
     if (this.onFire) this.onFire(st);
@@ -5475,7 +5487,7 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    const fist = buildVMHand(vmGlove, { r: 0.014 }); fist.rotation.set(Math.PI / 2, 0, -0.2); fist.position.set(0, 0, 0.028); hand.add(fist); // 칼 손잡이(앞뒤 방향)를 쥐어요
+    const fist = buildVMHand(vmGlove, { r: 0.026 }); fist.rotation.set(-Math.PI / 2, 0, 0); fist.position.set(0, 0.005, 0.03); hand.add(fist); // 손잡이 굵기에 맞게 감싸요 (손가락이 칼을 뚫지 않게) // 칼 손잡이(앞뒤 방향)를 쥐어요
     hand.add(limbMesh(new V3(0, -0.02, 0.07), new V3(0.05, -0.2, 0.42), 0.034, 0.044, vmSleeve)); // 아래팔 (화면 아래로 빠져요)
     const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
@@ -5643,8 +5655,9 @@ function playerInput(dt) {
     } else if (AM === 'toggle') { if (INPUT.rmbPressed) p.ads = !p.ads && p.reloadT <= 0; p.shoulder = false; }
     else { p.ads = INPUT.rmb && p.reloadT <= 0; p.shoulder = false; }
     if (p.sprint) { p.ads = false; p.shoulder = false; }
-  } else if (p.mode === 'fist') {
+  } else if (p.mode === 'fist') { // 좌클릭 휘두르기 / 우클릭 찌르기
     if (INPUT.lmbPressed) p.triggerEdge = true;
+    if (INPUT.rmbPressed) p.stabReq = true;
     p.trigger = INPUT.lmb; p.ads = false; p.shoulder = false;
   } else {
     if (INPUT.lmbPressed) p.pullPin();
@@ -5760,18 +5773,18 @@ function updateViewmodel(dt, hsp) {
   const g = VM.gun;
   if (p.mode === 'fist' && VM.knife) {
     g.position.set(bob * 0.01, VM.switchY + bob2 * 0.008, 0);
-    const h = VM.knife, t = p.punchT > 0 ? clamp(1 - p.punchT / 0.3, 0, 1) : 0;
+    const h = VM.knife, t = p.punchT > 0 ? clamp(1 - p.punchT / (p.punchDur || 0.3), 0, 1) : 0;
     let x = 0.2, y = -0.19, z = -0.48, rx = 0, ry = 0.12, rz = -0.25;
-    if (t > 0) {
-      const a = smooth01(Math.min(1, t / 0.35)), b = smooth01(clamp((t - 0.35) / 0.65, 0, 1)), j = a * (1 - b);
-      if (p.punchSide) { // 찌르기: 뒤로 살짝 당겼다가 앞으로 쭉
-        const pull = Math.sin(Math.min(1, t / 0.2) * Math.PI) * (t < 0.2 ? 1 : 0);
-        x -= j * 0.08; y += j * 0.06; z += pull * 0.04 - j * 0.15; rx -= j * 0.1; ry += j * 0.1;
-      } else { // 베기: 오른쪽 위에서 왼쪽 아래로 휙
-        const s = smooth01(Math.min(1, t / 0.5)), back = b;
-        x = lerp(0.28, -0.1, s) * (1 - back) + 0.2 * back; y = lerp(-0.1, -0.24, s) * (1 - back) - 0.19 * back; z = -0.55 * (1 - back) - 0.48 * back;
-        ry = lerp(-0.3, 0.9, s) * (1 - back) + 0.12 * back; rz = lerp(-1.0, -0.3, s) * (1 - back) - 0.25 * back;
-      }
+    if (t > 0 && p.punchKind === 'stab') { // 우클릭 찌르기: 뒤로 크게 당겼다가 → 앞으로 쭉 → 천천히 돌아오기
+      const back = smooth01(Math.min(1, t / 0.3)) * (1 - smooth01(clamp((t - 0.3) / 0.12, 0, 1)));
+      const thrust = smooth01(clamp((t - 0.3) / 0.14, 0, 1)) * (1 - smooth01(clamp((t - 0.55) / 0.45, 0, 1)));
+      x += back * 0.04 - thrust * 0.12; y += back * 0.05 + thrust * 0.07; z += back * 0.12 - thrust * 0.26;
+      rx += back * 0.35 - thrust * 0.35; ry += thrust * 0.12; rz += back * 0.2 + thrust * 0.15;
+    } else if (t > 0) { // 좌클릭 휘두르기: 오른쪽 위 → 왼쪽 아래 / 다음엔 반대로 (번갈아)
+      const s = smooth01(Math.min(1, t / 0.55)), back = smooth01(clamp((t - 0.55) / 0.45, 0, 1)), dir = p.punchSide ? 1 : -1;
+      const sx = dir > 0 ? lerp(0.3, -0.12, s) : lerp(-0.08, 0.3, s), sy = dir > 0 ? lerp(-0.08, -0.25, s) : lerp(-0.1, -0.22, s);
+      x = lerp(sx, 0.2, back); y = lerp(sy, -0.19, back); z = lerp(-0.56, -0.48, back);
+      ry = lerp(dir > 0 ? lerp(-0.3, 0.9, s) : lerp(0.9, -0.4, s), 0.12, back); rz = lerp(dir > 0 ? lerp(-1.0, -0.3, s) : lerp(-0.2, -1.1, s), -0.25, back);
     }
     h.position.set(x, y, z); h.rotation.set(rx, ry, rz);
     return;
@@ -6486,7 +6499,7 @@ const HUD = {
     // 무기
     const w = p.w;
     if (p.mode === 'fist') {
-      UI('w-name', 'textContent', '단검'); UI('w-ammo', 'innerHTML', '<small>근접</small>'); UI('w-mode', 'textContent', '좌클릭: 찌르기 · X: 총 꺼내기');
+      UI('w-name', 'textContent', '단검'); UI('w-ammo', 'innerHTML', '<small>근접</small>'); UI('w-mode', 'textContent', '좌클릭 휘두르기 · 우클릭 찌르기 · X: 총');
     } else if (p.mode === 'throw') {
       UI('w-name', 'textContent', THROWABLES[p.throwType].name);
       UI('w-ammo', 'innerHTML', `${p.throwables[p.throwType]}<small>개</small>`);
@@ -8004,14 +8017,14 @@ function netRecv(m) {
     }
     case 'chat': { const r = REMOTES[from] || actorById(from); if (m.s === 'team' && (!r || r.team !== G.myTeam)) break; chatShow(m.s, m.n || (r && r.name) || '?', m.x, r && r.team !== G.myTeam ? 'en' : 'tm'); break; }
     case 'mark': { const r = REMOTES[from]; if (r && r.team === G.myTeam && m.p) placePing(new V3().fromArray(m.p), r.name, !!m.e); break; }
-    case 'punch': { const r = REMOTES[from]; if (r) { r.punchT = 0.3; AU.punch(false, r.pos); if (r.knifeSk) AU.knifeZap(r.pos, false); } break; }
+    case 'punch': { const r = REMOTES[from]; if (r) { r.punchKind = m.k ? 'stab' : 'slash'; r.punchDur = m.k ? 0.55 : 0.32; r.punchT = r.punchDur; r.punchSide = !!m.sd; AU.punch(false, r.pos); if (r.knifeSk) { AU.knifeZap(r.pos, false); knifeSwingFx(r, r.punchKind, r.punchSide); } } break; }
     case 'shot': {
       const r = REMOTES[from]; if (!r || !r.weapons.length) break;
       const w = r.weapons.find(x => x.id === m.id) || r.w;
       const o = new V3().fromArray(m.o);
       for (const d of m.d) { spawnBullet(r, o, new V3().fromArray(d), w.stats, 0); BULLETS[BULLETS.length - 1].visual = true; }
       const muz = r.w && r.mode === 'gun' ? r.muzzleWorld(new V3()) : o;
-      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id); if (w.sk) AU.boltShot(muz, false);
+      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id); if (w.sk) AU.boltShot(muz, false, w.id);
       if (w.stats.cat !== 'XB') muzzleFlash(muz, new V3().fromArray(m.d[0]), w.stats.cat === 'SR' || w.stats.cat === 'SG', w.stats.flashHidden);
       for (const id in NET.bots) NET.bots[id].hearShot && NET.bots[id].hearShot(r, w.stats.suppressed);
       break;
@@ -9918,7 +9931,14 @@ const SKIN_DEFS = {
 };
 const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검' };
 function applyKnifeSkin(g) { // 단검: 손잡이는 짙은 남색, 칼날은 전기처럼 빛나는 하늘색
-  g.traverse(o => { if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return; _skC.copy(o.material.color); _skC.getHSL(_skHSL); o.material = _skHSL.l > 0.4 ? SKM.energy : SKM.base; });
+  g.updateMatrixWorld(true); const gi = new THREE.Matrix4().copy(g.matrixWorld).invert(), gm = new THREE.Matrix4();
+  g.traverse(o => {
+    if (!o.isMesh || !o.material || o.material.isMeshBasicMaterial) return; _skC.copy(o.material.color); _skC.getHSL(_skHSL); o.material = _skHSL.l > 0.4 ? SKM.energy : SKM.base;
+    o.geometry = o.geometry.clone(); gm.multiplyMatrices(gi, o.matrixWorld);
+    const pos = o.geometry.attributes.position, gp = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(gm).multiplyScalar(2); gp.set([v.x, v.y, v.z], i * 3); }
+    o.geometry.setAttribute('gpos', new THREE.BufferAttribute(gp, 3));
+  });
   // 칼날 위를 지지직 돌아다니는 작은 번개 (매 순간 모양이 바뀌어요)
   const arcs = new THREE.Group(); arcs.userData.arcs = [];
   for (let a = 0; a < 3; a++) {
@@ -9941,7 +9961,8 @@ function knifeArcTick() {
         const k = i / segs.length, p = _arcP[i] || (_arcP[i] = new THREE.Vector3());
         p.set(side * rand(0.004, 0.02), rand(-0.024, 0.028), lerp(z0, z1, k)); if (i === 0 || i === segs.length) p.x = side * 0.003;
       }
-      segs.forEach((m, i) => { const a = _arcP[i], b = _arcP[i + 1]; _arcD.copy(b).sub(a); m.position.copy(a).addScaledVector(_arcD, 0.5); m.scale.z = _arcD.length(); m.lookAt(_arcD.add(m.position)); });
+      arcs.updateMatrixWorld(true);
+      segs.forEach((m, i) => { const a = _arcP[i], b = _arcP[i + 1]; _arcD.copy(b).sub(a); m.position.copy(a).addScaledVector(_arcD, 0.5); m.scale.z = _arcD.length(); m.lookAt(_arcD.add(m.position).applyMatrix4(arcs.matrixWorld)); });
     }
   }
 }
@@ -9978,17 +9999,47 @@ const SKM = {
   core: new THREE.MeshBasicMaterial({ color: 0xfff6b0 }),
 };
 const _skC = new THREE.Color(), _skHSL = {};
+// 총 몸통 위를 천천히 출렁이며 흘러가는 번개 빛 (셰이더). 위치는 총 기준이라 총을 따라 같이 움직여요
+const SK_FLOW = { uT: { value: 0 } };
+function skinFlowMat(m, amt) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = SK_FLOW.uT; sh.uniforms.uAmt = { value: amt };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gpos;\nvarying vec3 vG;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = gpos;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform float uAmt; varying vec3 vG;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float wv = vG.z * 16.0 - uT * 1.25 + sin(vG.y * 40.0 + uT * 0.8) * 1.4 + sin(vG.x * 70.0 - uT * 0.6) * 0.7;
+        float band = pow(0.5 + 0.5 * sin(wv), 26.0);
+        float wv2 = vG.z * 9.0 + uT * 0.7 + sin(vG.y * 25.0 - uT * 0.5) * 2.0;
+        float band2 = pow(0.5 + 0.5 * sin(wv2), 34.0);
+        float zig = abs(fract(vG.z * 28.0 + sin(vG.y * 90.0 + uT * 1.3) * 0.35 - uT * 0.35) - 0.5);
+        float crack = smoothstep(0.05, 0.0, zig) * smoothstep(0.2, 0.8, band + band2);
+        totalEmissiveRadiance += vec3(0.25, 0.7, 1.0) * (band * 0.75 + band2 * 0.6) * uAmt + vec3(0.8, 0.96, 1.0) * crack * 1.3 * uAmt;`);
+  };
+  m.customProgramCacheKey = () => 'skflow' + amt;
+  return m;
+}
+skinFlowMat(SKM.base, 0.8); skinFlowMat(SKM.mid, 0.8); skinFlowMat(SKM.accent, 0.7);
+const _gm = new THREE.Matrix4(), _gi = new THREE.Matrix4();
 function applySkin(info, sk) {
   if (sk !== 'bolt' || !info || !info.group) return;
   const g = info.group;
-  g.updateMatrixWorld(true);
+  g.updateMatrixWorld(true); _gi.copy(g.matrixWorld).invert();
   g.traverse(o => {
-    if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    if (!o.isMesh || !o.material || Array.isArray(o.material) || !o.geometry) return;
     const m = o.material;
     if (m.transparent || m.isMeshBasicMaterial || (m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0)) return; // 조준경 렌즈·점 같은 건 그대로
     _skC.copy(m.color); _skC.getHSL(_skHSL);
-    // 검은 몸통 → 짙은 남색, 나무·카키 → 파란 금속, 쇠(총열·레일) → 전기처럼 빛나는 하늘색
-    o.material = _skHSL.s > 0.22 ? SKM.accent : _skHSL.l < 0.16 ? SKM.base : _skHSL.l < 0.6 ? SKM.energy : SKM.accent;
+    // 부품 크기: 가는 막대(총열·레일)만 빛나는 하늘색, 큰 판은 짙은 남색 (예전엔 AUG 몸통이 하얗게 보였어요)
+    o.geometry = o.geometry.clone(); o.geometry.computeBoundingBox();
+    _gm.multiplyMatrices(_gi, o.matrixWorld);
+    const bb = o.geometry.boundingBox.clone().applyMatrix4(_gm), sz = bb.getSize(new V3()), d = [sz.x, sz.y, sz.z].sort((a, b) => a - b);
+    const thin = d[1] < 0.026;
+    o.material = _skHSL.s > 0.22 ? SKM.accent : _skHSL.l < 0.16 ? SKM.base : (_skHSL.l < 0.6 && thin) ? SKM.energy : SKM.mid;
+    // 총 기준 위치를 꼭짓점마다 넣어 둬요 (출렁이는 번개 빛 계산용)
+    const pos = o.geometry.attributes.position, gp = new Float32Array(pos.count * 3), v = new V3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(_gm); gp[i * 3] = v.x; gp[i * 3 + 1] = v.y; gp[i * 3 + 2] = v.z; }
+    o.geometry.setAttribute('gpos', new THREE.BufferAttribute(gp, 3));
   });
   info.skin = sk;
 }
@@ -10015,7 +10066,47 @@ function skinFeedWeapon(info) {
 }
 
 // ---------- 총소리·처치 소리·마무리 모션 ----------
-const SKFX = { roundKills: 0, fin: null, arcs: [] };
+const SKFX = { roundKills: 0, fin: null, arcs: [], swings: [] };
+// 번개 단검 휘두르기/찌르기: 칼이 지나가는 길에 번개가 번쩍 생겼다가 사라져요
+const SWM = {
+  inner: new THREE.MeshBasicMaterial({ color: 0xdff6ff, transparent: true, opacity: 1, depthWrite: false, fog: false }),
+  outer: new THREE.MeshBasicMaterial({ color: 0x3fb6ff, transparent: true, opacity: 0.5, depthWrite: false, fog: false }),
+};
+function knifeSwingFx(actor, kind, side) {
+  const fp = actor === PLAYER && !CAM.tpp;
+  const parent = fp ? VM.root : scene; if (!parent) return;
+  const pts = [];
+  if (kind === 'stab') { for (let i = 0; i <= 8; i++) pts.push(new V3(lerp(0.16, 0.02, i / 8), lerp(-0.13, -0.04, i / 8), lerp(-0.5, -1.05, i / 8))); }
+  else { const d = side ? 1 : -1; for (let i = 0; i <= 12; i++) { const k = i / 12, a = lerp(d > 0 ? 0.55 : -0.75, d > 0 ? -0.75 : 0.55, k); pts.push(new V3(Math.sin(a) * 0.42, -0.08 - Math.cos(a * 1.1) * 0.06 - k * 0.12 * d, -0.55 - Math.cos(a) * 0.12)); } }
+  const g = new THREE.Group(), segs = [];
+  for (let i = 0; i < pts.length - 1; i++) for (const [m, w] of [[SWM.inner.clone(), 0.0032], [SWM.outer.clone(), 0.013]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, w, 1), m); b.frustumCulled = false; b.renderOrder = 5; g.add(b); segs.push({ b, i, m, w }); }
+  if (!fp) { // 다른 사람 화면·3인칭: 그 사람 앞에 (크게)
+    g.position.copy(actor.eyePos || actor.pos); g.rotation.order = 'YXZ'; g.rotation.set(actor.pitch || 0, actor.yaw || 0, 0); g.scale.setScalar(1.6);
+  }
+  g.visible = false; parent.add(g);
+  SKFX.swings.push({ g, pts, segs, t: 0, delay: kind === 'stab' ? 0.16 : 0.04, life: kind === 'stab' ? 0.3 : 0.26 });
+  if (SKFX.swings.length > 6) { const o = SKFX.swings.shift(); o.g.parent && o.g.parent.remove(o.g); }
+}
+const _swA = new V3(), _swB = new V3(), _swD = new V3();
+function knifeSwingTick(dt) {
+  for (let n = SKFX.swings.length - 1; n >= 0; n--) {
+    const S = SKFX.swings[n]; S.t += dt;
+    if (S.t < S.delay) continue;
+    const k = (S.t - S.delay) / S.life;
+    if (k >= 1) { S.g.parent && S.g.parent.remove(S.g); SKFX.swings.splice(n, 1); continue; }
+    S.g.visible = Math.random() > 0.12; // 지직거리며 깜빡
+    S.g.updateMatrixWorld(true);
+    const show = Math.ceil(Math.min(1, k * 3) * (S.pts.length - 1)); // 칼이 지나간 만큼 앞에서부터 생겨요
+    const fade = 1 - smooth01(clamp((k - 0.35) / 0.65, 0, 1));
+    const jit = S.pts.map((p, i) => i === 0 || i === S.pts.length - 1 ? p : p.clone().add(new V3(rand(-0.03, 0.03), rand(-0.03, 0.03), rand(-0.02, 0.02))));
+    for (const sg of S.segs) {
+      const on = sg.i < show; sg.b.visible = on; if (!on) continue;
+      _swA.copy(jit[sg.i]); _swB.copy(jit[sg.i + 1]); _swD.copy(_swB).sub(_swA);
+      sg.b.position.copy(_swA).addScaledVector(_swD, 0.5); sg.b.scale.z = _swD.length(); sg.b.lookAt(_swD.add(sg.b.position).applyMatrix4(S.g.matrixWorld));
+      sg.m.opacity = (sg.w > 0.008 ? 0.6 : 1) * fade;
+    }
+  }
+}
 function skinOnKill(killer, victim, info, roundEnd) {
   if (!info || !info.sk || !killer || killer === victim) return;
   if (killer === PLAYER) AU.boltKill(++SKFX.roundKills);
@@ -10110,7 +10201,9 @@ function skinTick(dt) {
   SKM.glow.color.setRGB(0.56 * fl, 0.95 * fl, 1.0 * Math.min(1.2, fl));
   SKM.core.color.setRGB(1 * fl, 0.96 * fl, 0.7 * fl);
   SKM.energy.emissiveIntensity = 0.55 + 0.55 * fl;
-  if ((SKFX.arcT = (SKFX.arcT || 0) + 1) % 2 === 0) knifeArcTick(); // 단검 번개는 두 프레임마다 모양을 바꿔요
+  SK_FLOW.uT.value = t % 1000;
+  if ((SKFX.arcT = (SKFX.arcT || 0) + 1) % 2 === 0) knifeArcTick();
+  if (SKFX.swings.length) knifeSwingTick(Math.max(dt, 1 / 120)); // 단검 번개는 두 프레임마다 모양을 바꿔요
   const F = SKFX.fin; if (!F) return;
   if (G.state === 'pre' || G.state === 'menu' || G.state === 'range') { skinFxClear(); return; } // 다음 라운드엔 절대 남지 않게
   dt = Math.min(dt, 0.05); F.t += dt;
