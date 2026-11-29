@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 104; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 105; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10131,13 +10131,14 @@ function skinData() {
   if (!s || typeof s !== 'object') s = SETTINGS.skins = { pts: 0, own: [], off: {} };
   if (!Array.isArray(s.own)) s.own = [];
   if (!s.off || typeof s.off !== 'object') s.off = {};
+  if (!Array.isArray(s.chOwn)) s.chOwn = [];
   s.pts = Math.max(0, +s.pts || 0);
   return s;
 }
 function skinFor(id) { // 이 총에 끼울 스킨 (산 것 + 끼워 둔 것)
   const s = skinData();
   const g = SKIN_ALIAS[id] || id;
-  for (const k in SKIN_DEFS) if (SKIN_DEFS[k].guns.includes(g) && s.own.includes(k + ':' + g) && !s.off[k + ':' + g]) { const c = s.chroma && s.chroma[k + ':' + g]; return c && SKIN_CH[k][c] ? k + '-' + c : k; }
+  for (const k in SKIN_DEFS) if (SKIN_DEFS[k].guns.includes(g) && s.own.includes(k + ':' + g) && !s.off[k + ':' + g]) { const c = s.chroma && s.chroma[k + ':' + g]; return c && SKIN_CH[k][c] && s.chOwn.includes(k + ':' + g + '|' + c) ? k + '-' + c : k; }
   return null;
 }
 function skinAddPoints(n) {
@@ -10227,6 +10228,8 @@ const SKIN_CH = {
       base: 0x05070e, baseE: 0x02040c, mid: 0x0a1222, midE: 0x040a20, acc: 0x0d1a36, accE: 0x081a44, en: 0x5a8ae0, enE: 0x2050e0 },
   },
 };
+const CHROMA_PRICE = 20; // 크로마 하나 20포인트 (기본 색은 공짜)
+function chromaOwned(s, key, c) { return !c || s.chOwn.includes(key + '|' + c); }
 function skBase(sk) { return sk ? String(sk).split('-')[0] : sk; }
 function skCh(sk) { return sk && String(sk).includes('-') ? String(sk).split('-')[1] : ''; }
 function skPal(sk) { const b = SKIN_CH[skBase(sk)] || SKIN_CH.bolt; return b[skCh(sk)] || b['']; }
@@ -10286,7 +10289,7 @@ function skinFeedWeapon(info) {
 .feedrow .skv{color:#ecd8ff;font-weight:700;text-shadow:0 0 7px #a45bff,0 0 2px #fff}
 .skcard.void{background:linear-gradient(160deg,#2a1248,#07040f);border-color:#7a3fd0}.skcard.void.sel{border-color:#d7a8ff;box-shadow:0 0 14px rgba(200,140,255,.5)}
 .skhead{grid-column:1/-1;margin:6px 0 -4px;font-weight:800;font-size:15px}
-.chs{display:flex;gap:6px;justify-content:center;margin-top:8px}.chs b{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;display:inline-block}.chs b.on{border-color:#fff;box-shadow:0 0 8px #fff}`
+.chs{display:flex;gap:6px;justify-content:center;margin-top:8px}.chs b{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;display:inline-block}.chs b.on{border-color:#fff;box-shadow:0 0 8px #fff}.chs b.lock{font-size:10px;line-height:16px;text-align:center;filter:saturate(.6)}.chs b.prev{border-color:#ffd84a;box-shadow:0 0 8px #ffd84a}.chp{font-size:10.5px;color:#9a9ab8;margin-top:5px}`
     + Object.keys(SKIN_CH).map(b => Object.keys(SKIN_CH[b]).map(c => { const P = SKIN_CH[b][c], k = c ? b + '-' + c : b; return `.feedrow.sk-${k}{background:linear-gradient(90deg,rgba(${P.bg},.85),rgba(8,6,16,.75));border-left:3px solid ${P.ui};box-shadow:0 0 12px ${P.ui}88}`; }).join('')).join('') + `
 #skinshop .panel{max-width:720px}
 .skcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
@@ -10689,7 +10692,7 @@ function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 
 function skinPreview() {
   if (!SKSHOP.scene) return;
   if (SKSHOP.model) SKSHOP.scene.remove(SKSHOP.model);
-  const [skb, gn] = SKSHOP.sel.split(':'), id = gn === 'revolver' ? 'r1895' : gn, cs = skinData().chroma || {}, sk = cs[SKSHOP.sel] && SKIN_CH[skb][cs[SKSHOP.sel]] ? skb + '-' + cs[SKSHOP.sel] : skb;
+  const [skb, gn] = SKSHOP.sel.split(':'), id = gn === 'revolver' ? 'r1895' : gn, cs = skinData().chroma || {}, pc = SKSHOP.prevCh && SKSHOP.prevCh.key === SKSHOP.sel ? SKSHOP.prevCh.c : cs[SKSHOP.sel], sk = pc && SKIN_CH[skb][pc] ? skb + '-' + pc : skb; // (산 적 없는 크로마도 미리 보기)
   const info = gn === 'knife' ? { group: applyKnifeSkin(buildKnifeModel(), sk) } : buildGunModel(id, fullAttachments(id));
   if (gn !== 'knife') applySkin(info, sk);
   $('sk-prev').style.background = skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
@@ -10716,8 +10719,8 @@ function renderSkinShop() {
     const btn = locker ? `<button class="btn ${on ? '' : 'sub'} small" data-eq="${key}">${on ? '장착 중 ✓ (빼기)' : '장착하기'}</button>`
       : !own ? `<button class="btn small" data-buy="${key}" ${s.pts < D.price ? 'disabled style="opacity:.45"' : ''}>구매 ${D.price}P</button>`
       : `<button class="btn sub small" data-golocker="1">가지고 있어요 · 장착하러 가기</button>`;
-    const cur = (s.chroma && s.chroma[key]) || '';
-    const chs = own ? `<div class="chs">${Object.keys(SKIN_CH[k]).map(c => `<b class="${c === cur ? 'on' : ''}" title="${SKIN_CH[k][c].name}" style="background:${SKIN_CH[k][c].ui}" data-ch="${key}|${c}"></b>`).join('')}</div>` : `<div class="chs" style="opacity:.45">${Object.keys(SKIN_CH[k]).map(c => `<b style="background:${SKIN_CH[k][c].ui};cursor:default"></b>`).join('')}</div>`;
+    const cur = (s.chroma && chromaOwned(s, key, s.chroma[key]) && s.chroma[key]) || '';
+    const chs = `<div class="chs">${Object.keys(SKIN_CH[k]).map(c => { const have = own && chromaOwned(s, key, c); return `<b class="${have && c === cur ? 'on' : ''} ${have ? '' : 'lock'}" title="${SKIN_CH[k][c].name}${have ? '' : ` · ${CHROMA_PRICE}P`}" style="background:${SKIN_CH[k][c].ui}" data-ch="${key}|${c}">${have ? '' : '🔒'}</b>`; }).join('')}</div><div class="chp">크로마 ${CHROMA_PRICE}P · 잠긴 색을 누르면 미리 보고, 한 번 더 누르면 사요</div>`;
     html += `<div class="skcard ${k} ${SKSHOP.sel === key ? 'sel' : ''}" data-sel="${key}"><h4>${skinKeyName(key)}</h4><div class="st">${own ? (on ? '장착 중' : '빼 둠') + ' · ' + SKIN_CH[k][cur].name : '잠김 · 크로마 3가지'}</div>${btn}${chs}</div>`;
   }
   $('sk-cards').innerHTML = html;
@@ -10741,10 +10744,23 @@ function skinRefreshPlayer() {
   ov.addEventListener('click', e => {
     const t = e.target.closest('[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
     const s = skinData();
-    if (t.dataset.ch) { // 크로마 고르기 (산 스킨은 색을 공짜로 바꿀 수 있어요)
-      const [key, c] = t.dataset.ch.split('|'); s.chroma = s.chroma || {}; if (c) s.chroma[key] = c; else delete s.chroma[key];
-      saveSettings(); skinRefreshPlayer(); SKSHOP.sel = key; skinPreview(); renderSkinShop();
-      $('sk-msg').textContent = `${skinKeyName(key)} · ${SKIN_CH[key.split(':')[0]][c].name}` + (G.state === 'live' || G.state === 'post' ? ' (다음 라운드부터)' : ''); return;
+    if (t.dataset.ch) { // 크로마: 가진 색은 바로 바꾸고, 잠긴 색은 먼저 미리 보기 → 한 번 더 누르면 포인트로 사요
+      const [key, c] = t.dataset.ch.split('|'), cn = SKIN_CH[key.split(':')[0]][c].name, own = s.own.includes(key);
+      SKSHOP.sel = key;
+      if (own && chromaOwned(s, key, c)) {
+        s.chroma = s.chroma || {}; if (c) s.chroma[key] = c; else delete s.chroma[key]; SKSHOP.prevCh = null;
+        saveSettings(); skinRefreshPlayer(); skinPreview(); renderSkinShop();
+        $('sk-msg').textContent = `${skinKeyName(key)} · ${cn}` + (G.state === 'live' || G.state === 'post' ? ' (다음 라운드부터)' : ''); return;
+      }
+      const again = SKSHOP.prevCh && SKSHOP.prevCh.key === key && SKSHOP.prevCh.c === c;
+      SKSHOP.prevCh = { key, c }; skinPreview(); renderSkinShop();
+      const sw = $('sk-cards').querySelector(`[data-ch="${key}|${c}"]`); if (sw) sw.classList.add('prev');
+      if (!again) { $('sk-msg').textContent = `${skinKeyName(key)} · ${cn} 미리 보기 — ${own ? `한 번 더 누르면 ${CHROMA_PRICE}P로 사요` : '스킨을 먼저 사야 크로마를 살 수 있어요'}`; return; }
+      if (!own) { $('sk-msg').textContent = '스킨을 먼저 사야 크로마를 살 수 있어요'; return; }
+      if (s.pts < CHROMA_PRICE) { $('sk-msg').textContent = `포인트가 모자라요 (${CHROMA_PRICE}P 필요, 지금 ${s.pts}P)`; return; }
+      s.pts -= CHROMA_PRICE; s.chOwn.push(key + '|' + c); s.chroma = s.chroma || {}; s.chroma[key] = c; SKSHOP.prevCh = null;
+      saveSettings(); skinRefreshPlayer(); skinPreview(); renderSkinShop();
+      $('sk-msg').textContent = `${skinKeyName(key)} · ${cn} 크로마를 샀어요!`; (key.startsWith('void') ? AU.voidKill : AU.boltKill)(2); return;
     }
     if (t.id === 'sk-close') { closeSkinShop(); return; }
     if (t.id === 'sk-switch' || t.dataset.golocker) { openSkinShop(SKSHOP.mode === 'locker' ? 'shop' : 'locker'); return; }
@@ -10757,7 +10773,7 @@ function skinRefreshPlayer() {
       const key = t.dataset.eq, isOn = skBase(skinFor(key.split(':')[1])) === key.split(':')[0]; if (isOn) s.off[key] = true; else skinEquipOnly(s, key); saveSettings(); skinRefreshPlayer();
       $('sk-msg').textContent = `${skinKeyName(key)} ${s.off[key] ? '뺐어요' : '장착했어요'}` + (G.state === 'live' || G.state === 'post' ? ' (다음 라운드부터)' : '');
     }
-    if (t.dataset.sel || t.dataset.buy || t.dataset.eq) { SKSHOP.sel = t.dataset.sel || t.dataset.buy || t.dataset.eq; skinPreview(); }
+    if (t.dataset.sel || t.dataset.buy || t.dataset.eq) { SKSHOP.sel = t.dataset.sel || t.dataset.buy || t.dataset.eq; SKSHOP.prevCh = null; skinPreview(); }
     renderSkinShop();
   });
   const lb = $('btn-loadout');
