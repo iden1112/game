@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 90; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 91; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10131,11 +10131,16 @@ function skinTick(dt) {
 }
 
 // ---------- 스킨 상점 ----------
-const SKSHOP = { sel: 'aug', r: null, scene: null, cam: null, model: null, raf: 0 };
+const SKSHOP = { mode: 'shop', prevMenu: false, sel: 'aug', r: null, scene: null, cam: null, model: null, raf: 0 };
 function skinMenuLabel() { const b = $('btn-skins'); if (b) b.textContent = `⚡ 스킨 (${skinData().pts}P)`; }
-function openSkinShop() {
-  const ov = $('skinshop'); ov.style.display = 'flex'; G.menuOpen = true;
+function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 스킨 장착 (보관함)
+  const ov = $('skinshop'); if (ov.style.display === 'none') SKSHOP.prevMenu = G.menuOpen;
+  SKSHOP.mode = mode === 'locker' ? 'locker' : 'shop';
+  if (SKSHOP.mode === 'locker') { const s = skinData(), f = SKIN_DEFS.bolt.guns.find(id => s.own.includes('bolt:' + id)); if (f) SKSHOP.sel = f; }
+  $('sk-msg').textContent = '';
+  ov.style.display = 'flex'; G.menuOpen = true;
   renderSkinShop();
+  if (SKSHOP.r) skinPreview();
   if (!SKSHOP.r) {
     SKSHOP.r = new THREE.WebGLRenderer({ canvas: $('sk-prev'), antialias: true, alpha: true });
     SKSHOP.scene = new THREE.Scene();
@@ -10167,32 +10172,40 @@ function skinPreview() {
   SKSHOP.cam.position.set(0, L * 0.12, L * 1.05); SKSHOP.cam.lookAt(0, 0, 0);
 }
 function renderSkinShop() {
-  const s = skinData(), D = SKIN_DEFS.bolt;
+  const s = skinData(), D = SKIN_DEFS.bolt, locker = SKSHOP.mode === 'locker';
   $('sk-pts').textContent = s.pts;
-  $('sk-cards').innerHTML = D.guns.map(id => {
+  $('sk-title').textContent = locker ? '🎒 스킨 장착' : '⚡ 스킨 상점 — 번개';
+  $('sk-hint').innerHTML = locker ? '산 스킨을 끼우거나 빼요. 끼운 스킨은 그 총(단검)을 들면 바로 보여요. 게임 중에 바꾸면 다음 라운드부터 바뀌어요.'
+    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${D.price}포인트</b> · 보유 <b style="color:#8ff3ff">${s.pts}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 하늘이 어두워지며 번개가 내리쳐요.`;
+  $('sk-switch').textContent = locker ? '⚡ 스킨 상점으로' : '🎒 스킨 장착으로';
+  const ids = locker ? D.guns.filter(id => s.own.includes('bolt:' + id)) : D.guns;
+  $('sk-prev').style.display = ids.length ? '' : 'none';
+  if (!ids.length) { $('sk-cards').innerHTML = `<div class="hint" style="grid-column:1/-1;text-align:center;padding:24px">아직 산 스킨이 없어요. <b>⚡ 스킨 상점</b>에서 포인트로 사 보세요.</div>`; skinMenuLabel(); return; }
+  $('sk-cards').innerHTML = ids.map(id => {
     const key = 'bolt:' + id, own = s.own.includes(key), on = own && !s.off[key];
-    const btn = !own ? `<button class="btn small" data-buy="${id}" ${s.pts < D.price ? 'disabled style="opacity:.45"' : ''}>구매 ${D.price}P</button>`
-      : `<button class="btn ${on ? '' : 'sub'} small" data-eq="${id}">${on ? '장착 중 ✓' : '장착하기'}</button>`;
-    return `<div class="skcard ${SKSHOP.sel === id ? 'sel' : ''}" data-sel="${id}"><h4>⚡ 번개 ${SKIN_GUN_NAME[id]}</h4><div class="st">${own ? (on ? '장착 중' : '가지고 있어요') : '잠김'}</div>${btn}</div>`;
+    const btn = locker ? `<button class="btn ${on ? '' : 'sub'} small" data-eq="${id}">${on ? '장착 중 ✓ (빼기)' : '장착하기'}</button>`
+      : !own ? `<button class="btn small" data-buy="${id}" ${s.pts < D.price ? 'disabled style="opacity:.45"' : ''}>구매 ${D.price}P</button>`
+      : `<button class="btn sub small" data-golocker="1">가지고 있어요 · 장착하러 가기</button>`;
+    return `<div class="skcard ${SKSHOP.sel === id ? 'sel' : ''}" data-sel="${id}"><h4>⚡ 번개 ${SKIN_GUN_NAME[id]}</h4><div class="st">${own ? (on ? '장착 중' : '빼 둠') : '잠김'}</div>${btn}</div>`;
   }).join('');
   skinMenuLabel();
 }
-function closeSkinShop() { $('skinshop').style.display = 'none'; G.menuOpen = false; }
+function closeSkinShop() { $('skinshop').style.display = 'none'; G.menuOpen = SKSHOP.prevMenu; }
 function skinRefreshPlayer() {
   try { if (G.state === 'menu' || G.state === 'over' || G.state === 'pre') { PLAYER.setLoadout(playerLoadoutList()); buildViewmodel(); } } catch (e) {}
 }
 {
   const ov = document.createElement('div'); ov.id = 'skinshop'; ov.className = 'overlay'; ov.style.display = 'none'; ov.style.zIndex = '40';
-  ov.innerHTML = `<div class="panel"><h2 style="margin:0 0 4px">⚡ 스킨 상점 — 번개</h2>
-    <p class="hint" style="margin:0 0 10px">게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${SKIN_DEFS.bolt.price}포인트</b> · 보유 <span id="sk-pts">0</span>P<br>
-    총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 하늘이 어두워지며 번개가 내리쳐요.</p>
+  ov.innerHTML = `<div class="panel"><h2 style="margin:0 0 4px" id="sk-title">⚡ 스킨 상점 — 번개</h2><span id="sk-pts" style="display:none">0</span>
+    <p class="hint" style="margin:0 0 10px" id="sk-hint"></p>
     <canvas id="sk-prev"></canvas><div class="skcards" id="sk-cards"></div>
-    <div class="row" style="margin-top:14px;margin-bottom:0"><button class="btn sub" id="sk-close">닫기</button><span class="hint" id="sk-msg" style="margin-left:10px"></span></div></div>`;
+    <div class="row" style="margin-top:14px;margin-bottom:0"><button class="btn sub" id="sk-close">닫기</button><button class="btn sub" id="sk-switch"></button><span class="hint" id="sk-msg" style="margin-left:10px"></span></div></div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', e => {
-    const t = e.target.closest('[data-buy],[data-eq],[data-sel],#sk-close'); if (!t) return;
+    const t = e.target.closest('[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
     const s = skinData();
     if (t.id === 'sk-close') { closeSkinShop(); return; }
+    if (t.id === 'sk-switch' || t.dataset.golocker) { openSkinShop(SKSHOP.mode === 'locker' ? 'shop' : 'locker'); return; }
     if (t.dataset.buy) {
       const id = t.dataset.buy, key = 'bolt:' + id;
       if (s.pts < SKIN_DEFS.bolt.price || s.own.includes(key)) return;
@@ -10200,12 +10213,19 @@ function skinRefreshPlayer() {
       $('sk-msg').textContent = `번개 ${SKIN_GUN_NAME[id]} 를 샀어요!`; AU.boltKill && AU.boltKill(3); skinRefreshPlayer();
     } else if (t.dataset.eq) {
       const key = 'bolt:' + t.dataset.eq; if (s.off[key]) delete s.off[key]; else s.off[key] = true; saveSettings(); skinRefreshPlayer();
+      $('sk-msg').textContent = `번개 ${SKIN_GUN_NAME[t.dataset.eq]} ${s.off[key] ? '뺐어요' : '장착했어요'}` + (G.state === 'live' || G.state === 'post' ? ' (다음 라운드부터)' : '');
     }
     if (t.dataset.sel || t.dataset.buy || t.dataset.eq) { SKSHOP.sel = t.dataset.sel || t.dataset.buy || t.dataset.eq; skinPreview(); }
     renderSkinShop();
   });
   const lb = $('btn-loadout');
-  if (lb) { const b = document.createElement('button'); b.className = 'btn sub'; b.id = 'btn-skins'; b.onclick = () => { AU.init && AU.init(); openSkinShop(); }; lb.after(b); }
+  if (lb) {
+    const b = document.createElement('button'); b.className = 'btn sub'; b.id = 'btn-skins'; b.onclick = () => { AU.init && AU.init(); openSkinShop('shop'); };
+    const b2 = document.createElement('button'); b2.className = 'btn sub'; b2.id = 'btn-locker'; b2.textContent = '🎒 스킨 장착'; b2.onclick = () => { AU.init && AU.init(); openSkinShop('locker'); };
+    lb.after(b); b.after(b2);
+  }
+  const pl = $('btn-pload'); // 일시정지(Esc) 메뉴에도 스킨 장착
+  if (pl) { const b3 = document.createElement('button'); b3.className = 'btn sub'; b3.textContent = '🎒 스킨 장착'; b3.onclick = () => openSkinShop('locker'); pl.after(b3); }
   skinMenuLabel();
 }
 { const _rs = refreshSettingsUI; refreshSettingsUI = function () { _rs(); try { skinMenuLabel(); } catch (e) {} }; } // 로그인/로그아웃하면 포인트 표시도 바꿔요
