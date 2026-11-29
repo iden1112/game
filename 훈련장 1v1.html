@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 111; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 112; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10584,8 +10584,8 @@ function voidFinisher(pos, sk) {
     orig: { bg: scene.background.getHex(), fog: scene.fog.color.getHex(), near: scene.fog.near, far: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, amb: amb.intensity, hemiC: hemi.color.getHex() } };
   const add = o => { scene.add(o); F.objs.push(o); return o; };
   // 블랙홀 (상대 머리 위)
-  const H = add(new THREE.Group()); H.position.set(pos.x, pos.y + 6.5, pos.z); H.scale.setScalar(0.001); F.hole = H;
-  const core = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false })); H.add(core);
+  const H = add(new THREE.Group()); H.position.set(pos.x, pos.y + 2.3, pos.z); H.scale.setScalar(0.001); F.hole = H; // 쓰러진 상대 바로 위 (가까이서 잡아도 화면에 보이게)
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, transparent: true, opacity: 1 })); H.add(core); // (투명 순서로 그려야 빛 위에 검게 덮여요)
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); glow.scale.setScalar(9); glow.renderOrder = -1; H.add(glow);
   const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('ring', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); ring.scale.setScalar(2.7); H.add(ring);
   const tilt = new THREE.Group(); tilt.rotation.set(-1.15, 0, 0.35); H.add(tilt);
@@ -10594,23 +10594,25 @@ function voidFinisher(pos, sk) {
   // 빨려 들어가는 별가루
   const NP = 320, pp = new Float32Array(NP * 3); F.pp = []; for (let i = 0; i < NP; i++) F.pp.push({ a: Math.random() * 6.283, r: rand(1.5, 14), y: rand(-3, 3), s: rand(0.6, 1.4) });
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
-  F.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: F.pal.part, size: 0.16, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); H.add(F.parts);
+  F.parts = new THREE.Points(pg, new THREE.PointsMaterial({ color: F.pal.part, size: 0.12, map: vTex('glow', sk), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); H.add(F.parts);
   // 우주 하늘: 별 + 성운 (카메라를 둘러싸요)
   const SP = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) { const v = new V3(rand(-1, 1), rand(-0.15, 1), rand(-1, 1)).normalize().multiplyScalar(380); SP.set([v.x, v.y, v.z], i * 3); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(SP, 3));
   F.stars = add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false })));
   F.neb = add(new THREE.Mesh(new THREE.SphereGeometry(390, 32, 16), new THREE.MeshBasicMaterial({ map: vTex('neb', sk), side: THREE.BackSide, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   F.stars.renderOrder = F.neb.renderOrder = -5;
+  H.traverse(o => { if (o.material) { o.material.depthTest = false; o.renderOrder = 10; } }); // 벽 뒤에 있어도 블랙홀은 보여요
+  glow.renderOrder = 10; F.disk.renderOrder = 11; core.renderOrder = 12; ring.renderOrder = 13; F.parts.renderOrder = 14; // 빛 → 원반 → 검은 구멍 → 빛나는 테두리 순서로 그려요
   F.light = add(new THREE.PointLight(F.pal.light, 0, 30, 1.5)); F.light.position.copy(H.position);
   try { AU.voidStart(pos); } catch (e) {}
 }
 function voidTick(F, dt, k) {
   const t = F.t, H = F.hole;
   // 크기: 0.3초에 생겨서 → 1.3초까지 쑥 → 5초까지 천천히 더 커지고 → 5초에 쪼그라들며 펑
-  let sc = t < 0.3 ? 0.001 : t < 1.3 ? smooth01((t - 0.3) / 1.0) * 1.0 : t < 5 ? 1 + (t - 1.3) / 3.7 * 1.5 : Math.max(0.001, 2.5 * (1 - (t - 5) / 0.25));
+  let sc = t < 0.3 ? 0.001 : t < 1.3 ? smooth01((t - 0.3) / 1.0) * 0.8 : t < 5 ? 0.8 + (t - 1.3) / 3.7 * 1.0 : Math.max(0.001, 1.8 * (1 - (t - 5) / 0.25));
   H.scale.setScalar(sc);
   F.disk.rotation.z -= dt * 1.6; F.ringS.material.rotation += dt * 0.4;
-  F.glow.material.opacity = 0.75 + 0.25 * Math.sin(t * 5);
+  F.glow.material.opacity = 0.55 + 0.2 * Math.sin(t * 5);
   F.light.intensity = Math.min(1, sc) * 3.5; F.light.position.copy(H.position);
   const cam = CAM.cam || camera; if (cam) { F.stars.position.copy(cam.position); F.neb.position.copy(cam.position); }
   F.stars.material.opacity = k; F.neb.material.opacity = k * 0.85; F.neb.rotation.y += dt * 0.01;
@@ -10623,7 +10625,7 @@ function voidTick(F, dt, k) {
     const w = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(F.pal.ui), transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     w.position.copy(H.position); w.lookAt((CAM.cam || camera).position); scene.add(w); F.objs.push(w); F.wave = w; F.flash = 0.9;
   }
-  if (F.wave) { const a = t - 5; F.wave.scale.setScalar(1 + a * 40); F.wave.material.opacity = Math.max(0, 0.9 - a * 1.1); }
+  if (F.wave) { const a = t - 5; F.wave.scale.setScalar(1 + a * 30); F.wave.material.opacity = Math.max(0, 0.9 - a * 1.1); }
   if (F.flash > 0) { HUD.flashV = Math.max(HUD.flashV, F.flash * 0.5); F.flash = 0; }
 }
 function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래대로 (다음 라운드 시작할 때)
