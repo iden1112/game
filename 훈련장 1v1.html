@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 114; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 115; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5708,7 +5708,10 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    const fist = buildVMHand(vmGlove, { r: 0.014 }); fist.rotation.set(Math.PI / 2, 0, -0.2); fist.position.set(0, 0, 0.028); hand.add(fist); // 칼 손잡이(앞뒤 방향)를 쥐어요
+    const fist = buildVMHand(vmGlove, { r: 0.016, mirror: true }); // 사진처럼: 손잡이를 세로로 꽉 쥐고, 엄지는 칼날 쪽, 손가락 끝이 보이는 쪽에서 감싸요
+    { const KH = { a: 0 }; const qb = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(-1, 0, 0), new V3(0, 0, -1), new V3(0, -1, 0)));
+      fist.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), KH.a).multiply(qb)); fist.position.set(0, 0, 0.012); }
+    hand.add(fist); // 칼 손잡이(앞뒤 방향)를 쥐어요
     hand.add(limbMesh(new V3(0, -0.02, 0.07), new V3(0.05, -0.2, 0.42), 0.034, 0.044, vmSleeve)); // 아래팔 (화면 아래로 빠져요)
     const k = makeKnifeModel(skinFor('knife')); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
