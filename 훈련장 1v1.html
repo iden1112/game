@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 118; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 119; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5708,8 +5708,8 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    { // 망치처럼 쥐기 (사진처럼): 손잡이는 주먹을 가로질러 앞쪽 위로, 엄지는 손잡이 위에서 칼날 쪽을 감싸고, 손목·아래팔은 손잡이와 꺾이지 않게 아래 뒤로
-      const KH = { w: [0.15, -1, 0.55], m: false };
+    { // 망치처럼 쥐기 (사진처럼): 손잡이는 주먹을 가로질러 앞쪽 위로, 엄지는 손잡이 위에서 칼날 쪽, 손은 손잡이 오른쪽, 손목·아래팔은 아래 뒤로
+      const KH = { w: [0.15, -1, 0.55], m: true };
       const D = new V3(0, Math.sin(0.28), -Math.cos(0.28)).normalize();            // 칼 손잡이 방향 (칼날 쪽)
       const W = new V3(...KH.w); W.addScaledVector(D, -W.dot(D)).normalize();       // 손목 방향 (손잡이와 직각)
       const fist = buildVMHand(vmGlove, { r: 0.016, mirror: KH.m });
