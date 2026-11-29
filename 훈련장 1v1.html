@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 120; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 121; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2689,6 +2689,13 @@ const WEAPONS = {};
 const KNIFE_DMG = 50, KNIFE_STAB_DMG = 75; // 휘두르기 50 / 찌르기 75 (발로란트처럼)
 CAT_INFO.FIST = { body: 1.0, head: 1.5, limb: 0.8, hip: 0, ads: 0, adsTime: 0.2, move: 1.1, falloff: [100, 200, 1] };
 const FIST_ST = { def: { id: 'fist', name: '단검', cat: 'FIST', dmg: KNIFE_DMG, vel: 0 }, cat: 'FIST' };
+// 칼끝: 칼등(위)은 곧게, 칼날(아래)은 둥글게 올라가 뾰족하게 모여요 (뒤쪽 면이 칼날과 딱 맞물려요)
+function bladeTipGeo(len, h, t, pointY = 0.38) {
+  const s = new THREE.Shape(); s.moveTo(0, -h / 2); s.lineTo(0, h / 2); s.lineTo(len, h * pointY); s.quadraticCurveTo(len * 0.55, -h / 2, 0, -h / 2);
+  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 8 });
+  g.translate(0, 0, -t / 2); g.rotateY(Math.PI / 2); // 모양의 앞(x) → 칼 앞(-z), 두께 → x
+  return g;
+}
 function buildKnifeModel() { // 칼날이 -z(앞)으로 향해요
   const g = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.85, roughness: 0.28 });
@@ -2698,7 +2705,7 @@ function buildKnifeModel() { // 칼날이 -z(앞)으로 향해요
   const pom = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.03, 0.014), steel); pom.position.z = 0.085; g.add(pom);
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.016, 0.012), steel); guard.position.z = -0.044; g.add(guard);
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.032, 0.15), steel); blade.position.set(0, 0.002, -0.125); g.add(blade);
-  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.032, 0.04), steel); tip.position.set(0, 0.008, -0.212); tip.rotation.x = 0.55; tip.scale.y = 0.7; g.add(tip);
+  const tip = new THREE.Mesh(bladeTipGeo(0.055, 0.032, 0.006), steel); tip.position.set(0, 0.002, -0.2); g.add(tip);
   const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.007, 0.11), new THREE.MeshStandardMaterial({ color: 0x8d949c, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0, 0.008, -0.115); g.add(fuller);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -10266,7 +10273,7 @@ function buildBalisong(sk) {
   const blade = new THREE.Group(); blade.position.z = pz; g.add(blade);
   const add = (par, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; par.add(m); return m; };
   add(blade, new THREE.BoxGeometry(0.005, 0.026, 0.1), M.energy, 0, 0.002, -0.055);              // 칼날
-  add(blade, new THREE.BoxGeometry(0.0045, 0.02, 0.045), M.energy, 0, 0.006, -0.118, 0.5);       // 뾰족한 끝 (위로 꺾인 수정)
+  add(blade, bladeTipGeo(0.045, 0.026, 0.005), M.energy, 0, 0.002, -0.105);                      // 뾰족한 끝
   add(blade, new THREE.BoxGeometry(0.0055, 0.008, 0.07), M.base, 0, 0.013, -0.045);              // 칼등 (검은 수정)
   add(blade, new THREE.BoxGeometry(0.006, 0.012, 0.03), M.base, 0, -0.008, -0.088, -0.35);        // 아래쪽으로 튀어나온 각진 조각
   add(blade, new THREE.BoxGeometry(0.007, 0.03, 0.012), M.base, 0, 0, -0.002);                    // 칼날 뿌리 (핀이 지나가는 곳)
@@ -10294,7 +10301,8 @@ function buildKatana(sk) {
     add(new THREE.BoxGeometry(0.0045, w, len + 0.002), M.energy, 0, (ya + yb) / 2, (za + zb) / 2, ang);            // 칼날 (빛나요)
     add(new THREE.BoxGeometry(0.0058, 0.007, len + 0.002), M.base, 0, (ya + yb) / 2 + w * 0.42, (za + zb) / 2, ang); // 칼등 (검정)
   }
-  add(new THREE.BoxGeometry(0.004, 0.02, 0.05), M.energy, 0, 0.034, z0 - L - 0.018, -0.55);                         // 칼끝
+  { const ka = Math.atan2(0.035 * 2 / N, L / N), w2 = 0.028 * 0.75; // 마지막 조각과 같은 각도·두께로 이어지는 칼끝
+    const tp = add(bladeTipGeo(0.06, w2, 0.0045, 0.42), M.energy, 0, 0.035, z0 - L + 0.001, ka); add(bladeTipGeo(0.06 * 0.98, 0.007, 0.0058, 0.0), M.base, 0, 0.035 + w2 * 0.42, z0 - L + 0.001, ka).scale.set(1, 1, 0.9); }
   add(new THREE.BoxGeometry(0.009, 0.03, 0.018), M.accent, 0, 0, -0.038);                                            // 하바키
   add(new THREE.CylinderGeometry(0.036, 0.036, 0.008, 24), M.mid, 0, 0, -0.03, Math.PI / 2);                        // 코등이 (둥근 손 보호대)
   add(new THREE.BoxGeometry(0.022, 0.03, 0.24), M.base, 0, 0, 0.09);                                                  // 손잡이
