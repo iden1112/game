@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 100; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 101; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -6856,7 +6856,7 @@ const GAME = {
     if (w < 0) HUD.message('무승부', sub || (ffa ? '모두 쓰러졌어요' : '양쪽 모두 쓰러졌어요'), 3.5);
     else if (w === G.myTeam) HUD.message('라운드 승리', sub || (ffa ? '마지막까지 살아남았어요!' : `${TEAM_NAME[w]} 팀이 이겼어요`), 3.5, 'win');
     else HUD.message('라운드 패배', sub || (ffa ? `${teamLabel(w)} 님이 살아남았어요` : `${TEAM_NAME[w]} 팀이 이겼어요`), 3.5, 'lose');
-    G.state = 'post'; G.postT = 4; PLAYER.trigger = false; HUD.showDealt(true);
+    G.state = 'post'; G.postT = 7; // 라운드 사이 쉬는 시간 (마무리 모션 끝까지 보이게 3초 늘림) PLAYER.trigger = false; HUD.showDealt(true);
   },
   goLive() {
     G.state = 'live'; AU.beep(990, 0.25, 0.3); HUD.message('전투 시작!', '', 1.2);
@@ -6890,7 +6890,7 @@ const GAME = {
     if (killer && killer !== victim) skinOnKill(killer, victim, info, true);
     if (pWin) HUD.message('라운드 승리', `${info && info.weapon || ''}${head ? ' · 헤드샷' : ''}${dist}`, 3.5, 'win');
     else HUD.message('라운드 패배', `${E.name}의 ${info && info.weapon || ''}${dist}`, 3.5, 'lose');
-    G.state = 'post'; G.postT = 4; HUD.showDealt(true);
+    G.state = 'post'; G.postT = 7; HUD.showDealt(true);
     PLAYER.trigger = false;
   },
   timeUp() {
@@ -6905,7 +6905,7 @@ const GAME = {
     if (res === 0) HUD.message('시간 종료', '무승부 - 점수 없음', 3);
     else if (res > 0) HUD.message('시간 종료', '체력이 더 많아서 승리', 3, 'win');
     else HUD.message('시간 종료', '체력이 더 적어서 패배', 3, 'lose');
-    G.state = 'post'; G.postT = 3.5; HUD.showDealt(true);
+    G.state = 'post'; G.postT = 6.5; HUD.showDealt(true);
   },
   update(dt) {
     const mpClient = G.mode === 'mp' && !NET.host;
@@ -10195,7 +10195,7 @@ function skinOnKill(killer, victim, info, roundEnd) {
 }
 function boltFinisher(pos) {
   skinFxClear();
-  const F = SKFX.fin = { t: 0, pos, objs: [], strikes: [0.85, 1.35, 1.7, 2.3], si: 0, bolts: [], sparks: [], light: null,
+  const F = SKFX.fin = { t: 0, pos, objs: [], strikes: [0.85, 1.35, 1.7, 2.3, 3.3, 4.4], si: 0, bolts: [], sparks: [], light: null,
     orig: { bg: scene.background.getHex(), fog: scene.fog.color.getHex(), near: scene.fog.near, far: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, amb: amb.intensity } };
   // 먹구름: 머리 위로 어두운 구름 덩어리들
   const cloudMat = new THREE.MeshLambertMaterial({ color: 0x2b2f3a, transparent: true, opacity: 0, depthWrite: false, fog: false });
@@ -10276,7 +10276,7 @@ function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래�
   for (const o of F.objs) { scene.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
   skinSky(F, 0);
 }
-const SK_DUR = 3.8; // 마무리 모션 길이 (라운드 사이 4초 안에 끝나요)
+const SK_DUR = 6.2; // 마무리 모션 길이 (라운드 사이 7초 안에 끝나요)
 function skinTick(dt) {
   // 번개 무늬 반짝임
   const t = performance.now() / 1000;
