@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 123; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 124; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5722,7 +5722,9 @@ function buildViewmodel() {
       const fist = buildVMHand(vmGlove, { r: 0.016, mirror: KH.m });
       const X = new V3().crossVectors(D, W); fist.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, D, W)); fist.position.set(0, 0, 0.012);
       hand.add(fist);
-      const wr = new V3(0, 0, 0.012).addScaledVector(W, 0.06); hand.add(limbMesh(wr, wr.clone().addScaledVector(W, 0.42), 0.034, 0.045, vmSleeve)); // 아래팔: 손목에서 꺾이지 않고 곧게 (화면 오른쪽 아래로)
+      const wr = new V3(0, 0, 0.012).addScaledVector(W, 0.06); VM.kWrist = wr.clone(); VM.kWristDir = W.clone();
+      // 아래팔은 칼과 같이 돌지 않고, 화면 오른쪽 아래(어깨)에서 손목까지 늘 이어져요 (휘두르거나 자세히 볼 때 팔이 튀어나오지 않게)
+      VM.kFore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1, 10), vmSleeve); g.add(VM.kFore);
     }
     const k = makeKnifeModel(skinFor('knife')); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
@@ -6058,11 +6060,15 @@ function updateViewmodel(dt, hsp) {
         const show = smooth01(clamp((kk - 0.05) / 0.2, 0, 1)) * (1 - smooth01(clamp((kk - 0.42) / 0.08, 0, 1)));      // 칼날을 세워서 보여 주기
         const s1 = clamp((kk - 0.48) / 0.12, 0, 1), s2 = clamp((kk - 0.66) / 0.12, 0, 1);                              // 휘두르기 두 번
         const sw1 = Math.sin(s1 * Math.PI) * (s1 > 0 && s1 < 1 ? 1 : 0), sw2 = Math.sin(s2 * Math.PI) * (s2 > 0 && s2 < 1 ? 1 : 0);
-        x += -0.06 * show * ww + (lerp(0.15, -0.35, s1) * sw1) + (lerp(-0.3, 0.15, s2) * sw2); y += 0.08 * show * ww + 0.05 * sw1 - 0.04 * sw2; z += 0.04 * show * ww - 0.08 * (sw1 + sw2);
+        x += -0.03 * show * ww + (lerp(0.1, -0.25, s1) * sw1) + (lerp(-0.2, 0.1, s2) * sw2); y += 0.03 * show * ww + 0.03 * sw1 - 0.03 * sw2; z += -0.08 * show * ww - 0.1 * (sw1 + sw2); // 팔이 화면을 가리지 않게 조금 멀리
         rx += 0.5 * show * ww; ry += 0.9 * show * ww + lerp(-0.6, 1.1, s1) * sw1 + lerp(1.0, -0.6, s2) * sw2; rz += 0.7 * show * ww - 0.9 * sw1 + 0.8 * sw2;
       } else { x -= 0.08 * w; y += 0.06 * w; z += 0.04 * w; ry += 0.9 * w; rz += 0.5 * w; rx += spin * w; }
     } else if (VM.knifeModel && VM.knifeModel.userData.bali) { const B = VM.knifeModel.userData.bali; B.hA.rotation.x = 0; B.hB.rotation.x = 0; if (VM.knifeFloat) { VM.knifeModel.position.set(0, 0.004, 0); VM.knifeModel.rotation.set(0.28, 0, 0); VM.knifeFloat = false; } }
     h.position.set(x, y, z); h.rotation.set(rx, ry, rz);
+    if (VM.kFore && VM.kWrist) { // 손목(칼과 같이 움직여요) → 어깨(화면 밖 오른쪽 아래, 고정)
+      h.updateMatrix(); const wp = VM.kWrist.clone().applyMatrix4(h.matrix), sh = new V3(0.32, -0.5, 0.32);
+      fitSeg(VM.kFore, wp, sh);
+    }
     return;
   }
   if (p.mode === 'throw') {
