@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 92; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 93; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5487,9 +5487,10 @@ function buildViewmodel() {
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
-    const fist = buildVMHand(vmGlove, { r: 0.026 }); fist.rotation.set(-Math.PI / 2, 0, 0); fist.position.set(0, 0.005, 0.03); hand.add(fist); // 손잡이 굵기에 맞게 감싸요 (손가락이 칼을 뚫지 않게) // 칼 손잡이(앞뒤 방향)를 쥐어요
-    hand.add(limbMesh(new V3(0, -0.02, 0.07), new V3(0.05, -0.2, 0.42), 0.034, 0.044, vmSleeve)); // 아래팔 (화면 아래로 빠져요)
-    const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
+    // 발로란트처럼: 손목은 아래팔과 일직선, 손잡이는 주먹 안에 가로로 쥐고, 칼날은 앞·위로
+    const fist = buildVMHand(vmGlove, { r: 0.026, mirror: true }); fist.quaternion.setFromAxisAngle(new V3(0, 1, -1).normalize(), Math.PI); fist.position.set(0, 0.004, 0.03); hand.add(fist);
+    hand.add(limbMesh(new V3(0.006, -0.045, 0.035), new V3(0.06, -0.36, 0.17), 0.036, 0.045, vmSleeve)); // 아래팔: 손목에서 곧게 아래로 (화면 밖으로)
+    const k = buildKnifeModel(); if (skinFor('knife')) applyKnifeSkin(k); k.scale.setScalar(1.25); k.position.set(0, 0.004, 0.0); hand.add(k);
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -5774,7 +5775,7 @@ function updateViewmodel(dt, hsp) {
   if (p.mode === 'fist' && VM.knife) {
     g.position.set(bob * 0.01, VM.switchY + bob2 * 0.008, 0);
     const h = VM.knife, t = p.punchT > 0 ? clamp(1 - p.punchT / (p.punchDur || 0.3), 0, 1) : 0;
-    let x = 0.2, y = -0.19, z = -0.48, rx = 0, ry = 0.12, rz = -0.25;
+    let x = 0.21, y = -0.17, z = -0.46, rx = 0.55, ry = -0.2, rz = 0.4; // 발로란트처럼 칼날을 세워 들고, 손목은 아래팔과 일직선
     if (t > 0 && p.punchKind === 'stab') { // 우클릭 찌르기: 뒤로 크게 당겼다가 → 앞으로 쭉 → 천천히 돌아오기
       const back = smooth01(Math.min(1, t / 0.3)) * (1 - smooth01(clamp((t - 0.3) / 0.12, 0, 1)));
       const thrust = smooth01(clamp((t - 0.3) / 0.14, 0, 1)) * (1 - smooth01(clamp((t - 0.55) / 0.45, 0, 1)));
@@ -5783,8 +5784,8 @@ function updateViewmodel(dt, hsp) {
     } else if (t > 0) { // 좌클릭 휘두르기: 오른쪽 위 → 왼쪽 아래 / 다음엔 반대로 (번갈아)
       const s = smooth01(Math.min(1, t / 0.55)), back = smooth01(clamp((t - 0.55) / 0.45, 0, 1)), dir = p.punchSide ? 1 : -1;
       const sx = dir > 0 ? lerp(0.3, -0.12, s) : lerp(-0.08, 0.3, s), sy = dir > 0 ? lerp(-0.08, -0.25, s) : lerp(-0.1, -0.22, s);
-      x = lerp(sx, 0.2, back); y = lerp(sy, -0.19, back); z = lerp(-0.56, -0.48, back);
-      ry = lerp(dir > 0 ? lerp(-0.3, 0.9, s) : lerp(0.9, -0.4, s), 0.12, back); rz = lerp(dir > 0 ? lerp(-1.0, -0.3, s) : lerp(-0.2, -1.1, s), -0.25, back);
+      x = lerp(sx, 0.2, back); y = lerp(sy, -0.17, back); z = lerp(-0.56, -0.46, back); rx = lerp(0.35, 0.55, back);
+      ry = lerp(dir > 0 ? lerp(-0.3, 0.9, s) : lerp(0.9, -0.4, s), -0.2, back); rz = lerp(dir > 0 ? lerp(-1.0, -0.3, s) : lerp(-0.2, -1.1, s), 0.4, back);
     }
     h.position.set(x, y, z); h.rotation.set(rx, ry, rz);
     return;
