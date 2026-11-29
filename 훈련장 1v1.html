@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 121; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 123; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5993,7 +5993,7 @@ const smooth01 = (t) => t * t * (3 - 2 * t);
 const INSPECT_DUR = 3.6;
 function isRevolver(p) { return p.mode === 'gun' && p.w && (p.w.id === 'r1895' || p.w.id === 'r45'); }
 function inspectPose(p) {
-  if (p.revSpin > 0) { const w = smooth01(Math.min(1, (p.revT || 0) / 0.35)); return { w, x: -0.08 * w, y: 0.04 * w, z: 0.05 * w, ry: 0.9 * w, rz: 0.15 * w, rx: 0 }; } // 리볼버 돌리는 동안 자세 유지 // 총을 눈앞으로 가져와 옆면을 보여 주고, 천천히 돌려 윗면까지 보여 준 뒤 돌아가요
+  if (p.revSpin > 0) { const w = smooth01(Math.min(1, (p.revT || 0) / 0.35)); return { w, x: -0.03 * w, y: 0.0 * w, z: -0.12 * w, ry: 0.9 * w, rz: 0.15 * w, rx: 0 }; } // 리볼버는 조금 멀리서 돌려요 // 리볼버 돌리는 동안 자세 유지 // 총을 눈앞으로 가져와 옆면을 보여 주고, 천천히 돌려 윗면까지 보여 준 뒤 돌아가요
   const D = p.mode === 'fist' ? 2.6 : INSPECT_DUR, k = clamp(1 - p.inspectT / D, 0, 1);
   const w = smooth01(Math.min(1, k / 0.14)) * (1 - smooth01(clamp((k - 0.84) / 0.16, 0, 1)));
   const a = smooth01(clamp((k - 0.12) / 0.72, 0, 1));
@@ -10916,7 +10916,8 @@ function inspectFxTick(dt) {
       INSP.crT = 0; try { AU.fireKill(1); } catch (e) {}
     } else { // 블랙홀: 예전처럼 총(칼) 옆에 붙어서 같이 움직여요. 긴 총도 화면에 보이게 손 가까운 쪽에 붙여요
       const c = box.getCenter(new V3()), sz = box.getSize(new V3()), H = new THREE.Group();
-      const kn = p.mode === 'fist'; H.position.set(c.x - (kn ? 0.05 : sz.x * 0.5 + 0.06), (kn ? c.y + sz.y * 0.5 + 0.02 : box.max.y + 0.02), kn ? c.z : clamp(c.z, -0.16, 0.02)); if (kn) H.scale.setScalar(0.5); INSP.hs = kn ? 0.5 : 1; g.add(H); INSP.hole = H;
+      const kn = p.mode === 'fist'; H.position.set(c.x, (kn ? c.y + sz.y * 0.5 + 0.03 : box.max.y + 0.045), kn ? c.z : clamp(c.z, -0.12, 0.04)); // 총(칼) 바로 위, 손 가까운 쪽 → 폰처럼 화면이 좁아도 총 근처에 보여요
+      if (kn) H.scale.setScalar(0.5); INSP.hs = kn ? 0.5 : 1; g.add(H); INSP.hole = H;
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.022, 20, 14), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 1 })); H.add(core);
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('ring', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); ring.scale.setScalar(0.065); H.add(ring);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(0.2); H.add(glow); INSP.glow = glow;
@@ -11143,18 +11144,20 @@ function skinRefreshPlayer() {
 }
 { const _rs = refreshSettingsUI; refreshSettingsUI = function () { _rs(); try { skinMenuLabel(); } catch (e) {} }; } // 로그인/로그아웃하면 포인트 표시도 바꿔요
 // ---------- 특별 포인트: 정해진 계정에 한 번만 주기 (메일 주소는 바로 안 보이게 해시로 비교) ----------
-const SKIN_GIFTS = { '6899da3ef9b08af55a07c4ad91527e63d8016bc94245a9a96fd374ee4f0d3f05': { id: 'g900', pts: 900 } };
+const SKIN_GIFTS = { '6899da3ef9b08af55a07c4ad91527e63d8016bc94245a9a96fd374ee4f0d3f05': [{ id: 'g900', pts: 900 }, { id: 'g1000', pts: 1000 }] };
 async function skinGiftCheck() {
   try {
     let u = authUser(); if (!u || !u.email) { try { u = firebase.auth().currentUser; } catch (e) {} }
     if (!u || !u.email || !crypto.subtle || !CLOUD.on) return;
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.trim().toLowerCase()));
     const h = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
-    const gift = SKIN_GIFTS[h]; if (!gift || !CLOUD.on) return;
+    const list = SKIN_GIFTS[h]; if (!list || !CLOUD.on) return;
     const s = skinData(); s.gifts = s.gifts || {};
-    if (s.gifts[gift.id]) return;
-    s.gifts[gift.id] = 1; s.pts += gift.pts; saveSettings(); skinMenuLabel();
-    try { HUD.toast(`⚡ 선물 포인트 ${gift.pts}P 를 받았어요!`); } catch (e) {}
+    for (const gift of [].concat(list)) { // 선물마다 한 번만
+      if (s.gifts[gift.id]) continue;
+      s.gifts[gift.id] = 1; s.pts += gift.pts; saveSettings(); skinMenuLabel();
+      try { HUD.toast(`✦ 선물 포인트 ${gift.pts}P 를 받았어요!`); } catch (e) {}
+    }
   } catch (e) { console.warn('[gift]', e); }
 }
 { const _cl = window.cloudLogin; window.cloudLogin = function (a) { _cl(a); setTimeout(skinGiftCheck, 0); }; }
