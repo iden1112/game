@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 95; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 96; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1532,7 +1532,7 @@ const AU = (() => {
     get ctx() { return ctx; },
     get _buf() { return BUF; },
     prep(id, cat) { prepGun(id, cat); },
-    shot(pos, cat, suppressed, local, id) {
+    shot(pos, cat, suppressed, local, id, sk) { // sk: 번개 스킨이면 원래 총소리를 낮고 작게 깔고 그 위에 번개 소리 (boltShot)
       if (!ctx) return; const s = spatial(local ? null : pos), t = ctx.currentTime, p = P[cat] || P.AR;
       // 동시에 나는 소리가 너무 많으면 줄이기 (소리 깨짐·끊김 방지)
       const busy = voices(t);
@@ -1540,7 +1540,7 @@ const AU = (() => {
       const lite = busy > 14;
       const delay = local ? 0 : s.dist / 343 * 0.35;
       const out = chain(s), T0 = t + delay;
-      const V = s.vol * p.vol;
+      const V = s.vol * p.vol * (sk ? 0.45 : 1);
       if (cat === 'XB') { // 석궁: 줄이 튕기는 '팅~' + 둔한 '퉁'
         tone(out, T0, 0.22, 210, 120, 0.7 * s.vol, 'triangle');
         tone(out, T0, 0.12, 95, 55, 0.9 * s.vol);
@@ -1551,7 +1551,7 @@ const AU = (() => {
       if (id && !suppressed && SND_W[id] && !BUF[id]) prepGun(id, cat);
       const bk = (!suppressed && id && BUF[id]) || BUF[(SND[cat] ? cat : 'AR') + (suppressed ? '_s' : '')];
       const gv = (!suppressed && id && SND_W[id] && SND_W[id].vol) || 1;
-      const sw = id && SND_W[id], gr = sw && sw.body ? clamp(0.86 + (sw.body - 700) / 1800 * 0.32, 0.84, 1.14) : 1; // 총마다 음높이도 조금씩 달라요
+      const sw = id && SND_W[id], gr = (sw && sw.body ? clamp(0.86 + (sw.body - 700) / 1800 * 0.32, 0.84, 1.14) : 1) * (sk ? ({ aug: 0.78, kar98k: 0.68, vector: 1.05 }[id] || 0.8) : 1); // 총마다 음높이도 조금씩 달라요
       if (bk) {
         const b = pick(bk), rate = rand(0.97, 1.03) * (suppressed ? 1 : gr);
         // 멀리서 쏘면 앞소리는 작아지고 메아리 비율이 커져요
@@ -1594,7 +1594,7 @@ const AU = (() => {
       if (hit) { noise(out, t + 0.07, 0.07, 'lowpass', 700, 1, 0.8 * s.vol); tone(out, t + 0.07, 0.07, 160, 70, 0.45 * s.vol); }
     },
     boltShot(pos, local, id) { // 번개 스킨 총소리: 총마다 다른 낮은 '쾅-지직' (벡터는 조금 높게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.6 : 0.45) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.15 : 0.85) * s.vol;
       const Q = {
         aug: { z0: 1100, z1: 160, b0: 120, b1: 42, lo: 700, hi: 2100, n: 4, rum: 0.55, len: 0.2 },
         vector: { z0: 2300, z1: 420, b0: 190, b1: 85, lo: 1500, hi: 3800, n: 3, rum: 0.22, len: 0.12 },
@@ -5356,7 +5356,7 @@ class Actor {
     this.applyRecoil(vk * DEG, hk * DEG);
     // 소리 + 화염
     const muz = this.muzzleWorld(new V3());
-    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id); if (w.sk) AU.boltShot(muz, this.isPlayer, def.id);
+    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id, w.sk); if (w.sk) AU.boltShot(muz, this.isPlayer, def.id);
     if (def.cat !== 'XB') muzzleFlash(muz, dir, def.cat === 'SR' || def.cat === 'SG' || def.cat === 'LMG', st.flashHidden);
     else if (w.mag <= 0) { this.cooldown = 0.35; setTimeout(() => { if (this.w === w && w.mag <= 0) this.startReload(); }, 350); } // 석궁: 쏘면 바로 다시 장전
     if (this.onFire) this.onFire(st);
@@ -8025,7 +8025,7 @@ function netRecv(m) {
       const o = new V3().fromArray(m.o);
       for (const d of m.d) { spawnBullet(r, o, new V3().fromArray(d), w.stats, 0); BULLETS[BULLETS.length - 1].visual = true; }
       const muz = r.w && r.mode === 'gun' ? r.muzzleWorld(new V3()) : o;
-      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id); if (w.sk) AU.boltShot(muz, false, w.id);
+      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id, w.sk); if (w.sk) AU.boltShot(muz, false, w.id);
       if (w.stats.cat !== 'XB') muzzleFlash(muz, new V3().fromArray(m.d[0]), w.stats.cat === 'SR' || w.stats.cat === 'SG', w.stats.flashHidden);
       for (const id in NET.bots) NET.bots[id].hearShot && NET.bots[id].hearShot(r, w.stats.suppressed);
       break;
