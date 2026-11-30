@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 133; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 135; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5800,31 +5800,20 @@ function roundBoxGeo(w, h, d, rad) { // 모서리가 둥근 상자 (손등·손�
   for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); c.set(clamp(v.x, -hx, hx), clamp(v.y, -hy, hy), clamp(v.z, -hz, hz)); const n = v.sub(c); if (n.lengthSq() > 1e-12) n.setLength(rad); c.add(n); pa.setXYZ(i, c.x, c.y, c.z); }
   geo.computeVertexNormals(); return (_rbCache[key] = geo);
 }
-function buildVMHand(mat, opt = {}) { // 사진(손잡이를 꽉 쥔 주먹)을 보고 만든 손: 굵고 둥근 마디, 손잡이 앞을 덮는 엄지, 두툼한 손바닥 아래쪽
-  const g = new THREE.Group(), r = opt.r || 0.016;
-  const SG = new THREE.SphereGeometry(1, 12, 9);
-  const ball = (p, sx, sy = sx, sz = sx) => { const m = new THREE.Mesh(SG, mat); m.position.copy(p); m.scale.set(sx, sy, sz); g.add(m); return m; };
-  const cap = (a, b, ra, rb) => { g.add(limbMesh(a, b, ra, rb, mat)); ball(b, rb); }; // 둥근 끝이 있는 마디
-  // 손등·손바닥: 모서리가 둥근 납작한 판 + 손가락 뿌리 마디 줄 + 두툼한 손바닥 아래쪽
-  const palm = new THREE.Mesh(roundBoxGeo(0.026, 0.07, 0.06, 0.009), mat); palm.position.set(r + 0.012, 0.0, 0.026); g.add(palm);
-  cap(new V3(r + 0.013, 0.03, -0.002), new V3(r + 0.013, -0.031, -0.002), 0.0105, 0.0098); // 주먹 쥐면 튀어나오는 손가락 뿌리 마디 줄
-  ball(new V3(r + 0.004, -0.022, 0.034), 0.014, 0.018, 0.024);   // 손바닥 아래쪽 두툼한 살 (새끼손가락 쪽)
-  const wr = new THREE.Mesh(roundBoxGeo(0.028, 0.052, 0.04, 0.011), mat); wr.position.set(r + 0.01, -0.003, 0.06); g.add(wr); // 손목 (아래팔로 이어져요)
-  // 손가락 4개: 검지(위)→새끼(아래). 첫째 마디는 앞으로, 둘째 마디는 손잡이 앞을 가로질러, 끝마디는 안으로 말려 들어가요
-  const F = [ // [높이, 굵기, 길이]
-    [0.026, 0.0096, 1.0], [0.0075, 0.0100, 1.05], [-0.011, 0.0095, 1.0], [-0.028, 0.0084, 0.86],
-  ];
-  for (const [y, fr, L] of F) {
-    const k0 = new V3(r + 0.014, y, -0.004);                     // 손등 쪽 큰 마디 (주먹 쥐면 튀어나와요)
-    const k1 = new V3(r + 0.008, y - 0.001, -r - 0.012 * L);      // 둘째 마디 (주먹 앞면 모서리)
-    const k2 = new V3(-r * 0.35, y - 0.002, -r - 0.013 * L);     // 셋째 마디
-    const tip = new V3(-r - 0.004, y - 0.003, -0.004 * L);         // 손끝 (손바닥 쪽으로 말려 숨어요)
-    cap(k0, k1, fr * 1.08, fr * 1.04); cap(k1, k2, fr * 1.02, fr * 0.96); cap(k2, tip, fr * 0.94, fr * 0.82);
-  }
-  // 엄지: 손바닥 옆에서 올라와 검지 둘째 마디 앞을 가로질러 덮어요 (사진처럼)
-  const t0 = new V3(r + 0.012, 0.016, 0.03), t1 = new V3(r + 0.004, 0.04, 0.004), t2 = new V3(r * 0.25, 0.042, -r - 0.022), t3 = new V3(-r * 0.75, 0.036, -r - 0.024);
-  cap(t0, t1, 0.0135, 0.0118); cap(t1, t2, 0.0115, 0.0105); cap(t2, t3, 0.0102, 0.0088);
-  ball(t3.clone().add(new V3(-0.002, 0.002, 0)), 0.0085, 0.007, 0.0095); // 엄지 손톱 쪽 끝
+let _legoMat = null;
+function buildVMHand(mat, opt = {}) { // 레고 손: 두툼한 C자 집게(구멍 = 이 손의 y축, 벌어진 틈은 -z 쪽) + 뒤쪽(+z)으로 손목 막대
+  if (!_legoMat) _legoMat = new THREE.MeshStandardMaterial({ color: 0xf2c418, roughness: 0.32, metalness: 0.0 });
+  mat = _legoMat; // 레고 노란색 플라스틱
+  const g = new THREE.Group(), ri = (opt.r || 0.016) + 0.003, ro = ri + 0.017, H = 0.03, gap = 0.5;
+  const sh = new THREE.Shape(); // 모양의 각도 φ → 화면에서 (x = cos φ, z = -sin φ). 틈은 φ = 90° (-z 쪽)
+  const a0 = Math.PI / 2 + gap, a1 = Math.PI / 2 - gap + Math.PI * 2;
+  sh.absarc(0, 0, ro, a0, a1, false); sh.absarc(0, 0, ri, a1, a0, true); sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: H, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2, curveSegments: 28 });
+  geo.translate(0, 0, -H / 2); geo.computeVertexNormals();
+  const C = new THREE.Mesh(geo, mat); C.rotation.x = -Math.PI / 2; g.add(C);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.012, 16), mat); neck.rotation.x = Math.PI / 2; neck.position.z = ro + 0.004; g.add(neck);
+  const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.036, 16), mat); peg.rotation.x = Math.PI / 2; peg.position.z = ro + 0.026; g.add(peg); // 손목 막대 (팔에 끼워져요)
+  g.userData.wristLen = ro + 0.044;
   if (opt.mirror) g.scale.x = -1;
   return g;
 }
@@ -5836,13 +5825,14 @@ function buildViewmodel() {
     const g = new THREE.Group(); VM.gun = g; VM.info = null; VM.fists = null;
     const hand = new THREE.Group(); g.add(hand); VM.knife = hand;
     { // 망치처럼 쥐기 (사진처럼): 손잡이는 주먹을 가로질러 앞쪽 위로, 엄지는 손잡이 위에서 칼날 쪽, 손은 손잡이 오른쪽, 손목·아래팔은 아래 뒤로
-      const KH = { w: [0.9, -0.4, 0.6], m: true };
+      const KH = { m: true };
       const D = new V3(0, Math.sin(0.28), -Math.cos(0.28)).normalize();            // 칼 손잡이 방향 (칼날 쪽)
-      const W = new V3(...KH.w); W.addScaledVector(D, -W.dot(D)).normalize();       // 손목 방향 (손잡이와 직각)
+      const toSh = new V3(0.32 - 0.2, -0.5 + 0.19, 0.32 + 0.48).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.12, -0.25)).invert()); // 가만히 있을 때 손 → 어깨 방향
+      const W = toSh.addScaledVector(D, -toSh.dot(D)).normalize();                  // 손목 방향: 어깨 쪽으로 곧게 (손목이 꺾이지 않게)
       const fist = buildVMHand(vmGlove, { r: 0.016, mirror: KH.m });
       const X = new V3().crossVectors(D, W); fist.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, D, W)); fist.position.set(0, 0, 0.012);
       hand.add(fist);
-      const wr = new V3(0, 0, 0.012).addScaledVector(W, 0.06); VM.kWrist = wr.clone(); VM.kWristDir = W.clone();
+      const wr = new V3(0, 0, 0.012).addScaledVector(W, fist.userData.wristLen - 0.008); VM.kWrist = wr.clone(); VM.kWristDir = W.clone();
       // 아래팔은 칼과 같이 돌지 않고, 화면 오른쪽 아래(어깨)에서 손목까지 늘 이어져요 (휘두르거나 자세히 볼 때 팔이 튀어나오지 않게)
       VM.kFore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1, 10), vmSleeve); g.add(VM.kFore);
     }
