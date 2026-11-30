@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 131; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 132; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10625,6 +10625,18 @@ function waterFlowMat(m, amt, c1, c2) {
   m.customProgramCacheKey = () => 'skwater' + amt;
   return m;
 }
+let _iceEnv = null;
+function iceEnvMap() { // 얼음에 비치는 주변 모습 (하늘색 위 · 하얀 지평선 · 회색 땅), 큐브맵으로 미리 그려 둬요
+  if (_iceEnv) return _iceEnv;
+  const face = (kind) => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    if (kind === 'top') { x.fillStyle = '#8fc8f0'; x.fillRect(0, 0, 128, 128); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+    else if (kind === 'bot') { x.fillStyle = '#5a6168'; x.fillRect(0, 0, 128, 128); }
+    else { const g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#7ab8e8'); g.addColorStop(0.48, '#f4fbff'); g.addColorStop(0.52, '#c8ccd0'); g.addColorStop(1, '#4a5056'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      x.fillStyle = 'rgba(255,255,255,0.85)'; for (let i = 0; i < 3; i++) x.fillRect(10 + i * 40, 8 + i * 9, 18, 26); }
+    return c; };
+  _iceEnv = new THREE.CubeTexture([face('side'), face('side'), face('top'), face('bot'), face('side'), face('side')]); _iceEnv.needsUpdate = true;
+  return _iceEnv;
+}
 // 빙결: 얼음 결정 무늬(각진 금) + 반짝이는 서리 + uFrost (자세히 보기 때 점점 하얗게 얼어요)
 const ICE_FROST = { value: 0 };
 function iceFlowMat(m, amt, c1, c2) {
@@ -10639,7 +10651,9 @@ function iceFlowMat(m, amt, c1, c2) {
         vec3 cell = floor(vG * 220.0); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         float glint = step(0.992, h) * pow(0.5 + 0.5 * sin(uT * 2.5 + h * 80.0), 6.0);
         float sheen = pow(0.5 + 0.5 * sin(vG.z * 9.0 + vG.y * 14.0 - uT * 0.5), 12.0);
-        totalEmissiveRadiance += (uC1 * crack * 0.55 + uC2 * glint * 1.6 + uC2 * sheen * 0.35) * uAmt + vec3(0.85, 0.95, 1.0) * uFrost * 0.9;`);
+        float fres = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);                  // 가장자리에서 빛이 반사돼요 (얼음 테두리)
+        float slide = pow(0.5 + 0.5 * sin(vG.z * 7.0 - vG.y * 5.0 - uT * 1.6), 30.0);              // 표면을 훑고 지나가는 반사광
+        totalEmissiveRadiance += (uC1 * crack * 0.55 + uC2 * glint * 1.6 + uC2 * sheen * 0.35 + uC2 * fres * 0.75 + vec3(1.0) * slide * 0.5) * uAmt + vec3(0.85, 0.95, 1.0) * uFrost * 0.9;`);
   };
   m.customProgramCacheKey = () => 'skice' + amt;
   return m;
@@ -10656,6 +10670,8 @@ function getSkinMats(sk) {
       energy: new THREE.MeshStandardMaterial({ color: P.en, roughness: 0.02, metalness: 0.2, emissive: P.enE, emissiveIntensity: 0.7, flatShading: true }),
     };
     iceFlowMat(M.base, 0.6, P.flame, P.hot); iceFlowMat(M.mid, 0.6, P.flame, P.hot); iceFlowMat(M.accent, 0.5, P.flame, P.hot); iceFlowMat(M.energy, 0.3, P.flame, P.hot);
+    const env = iceEnvMap(); // 반투명 + 주변 하늘이 비치는 반사
+    for (const [k, op] of [['base', 0.78], ['mid', 0.7], ['accent', 0.66], ['energy', 0.8]]) { const m = M[k]; m.transparent = true; m.opacity = op; m.envMap = env; m.envMapIntensity = 1.0; m.metalness = 0.55; m.roughness = 0.06; }
     return (SKMC[sk] = M);
   }
   if (b === 'water') { // 물결 재질: 반짝이는 매끈한 표면
