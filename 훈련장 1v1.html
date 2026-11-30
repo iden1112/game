@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 142; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 143; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10450,13 +10450,13 @@ const _rf = new V3();
 // 총 모양·총소리·처치 소리·킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션(하늘이 어두워지고 번개가 내리쳐요)
 // 포인트: 게임(매치)을 이기면 10포인트, 40포인트로 스킨 하나
 const SKIN_DEFS = {
-  bolt: { name: '번개', icon: '⚡', guns: ['aug', 'vector', 'kar98k', 'knife'], price: 40, col: '#8ff3ff' },
-  void: { name: '블랙홀', icon: '◉', guns: ['awm', 's12k', 'sks', 'beryl', 'revolver', 'knife'], price: 40, col: '#c98bff' },
-  fire: { name: '지옥불', icon: '🔥', guns: ['m249', 'sawed', 'm24', 'ace32', 'uzi', 'knife'], price: 40, col: '#ff6a3a' },
-  water: { name: '물결', icon: '💧', guns: ['m416', 'ump', 'mini14', 's686', 'deagle', 'knife'], price: 40, col: '#5ad0ff' },
-  ice: { name: '빙결', icon: '❄', guns: ['akm', 'scar', 'mk14', 'vss', 'dbs', 'p90', 'knife'], price: 40, col: '#bfefff' },
-  cyber: { name: '사이버', icon: '◈', guns: ['famas', 'g36c', 'mp5k', 'mk12', 'dragunov', 'skorpion', 'knife'], price: 40, col: '#36f0ff' },
-  wood: { name: '나무', icon: '🌳', guns: ['groza', 'm16', 'slr', 'mosin', 'tommy', 'win94', 'knife'], price: 40, col: '#4ff0d0' },
+  bolt: { name: '번개', icon: '⚡', guns: ['aug', 'vector', 'kar98k', 'knife'], price: 40, col: '#8ff3ff', desc: '먹구름이 몰려와 번개가 내리쳐요' },
+  void: { name: '블랙홀', icon: '◉', guns: ['awm', 's12k', 'sks', 'beryl', 'revolver', 'knife'], price: 40, col: '#c98bff', desc: '상대 위에 블랙홀이 생기고 하늘이 우주로 · 칼은 발리송' },
+  fire: { name: '지옥불', icon: '🔥', guns: ['m249', 'sawed', 'm24', 'ace32', 'uzi', 'knife'], price: 40, col: '#ff6a3a', desc: '하늘이 붉게 타오르고 불기둥이 솟아요 · 칼은 카타나' },
+  water: { name: '물결', icon: '💧', guns: ['m416', 'ump', 'mini14', 's686', 'deagle', 'knife'], price: 40, col: '#5ad0ff', desc: '장대비가 쏟아지고 물방울 구슬이 철썩 터져요' },
+  ice: { name: '빙결', icon: '❄', guns: ['akm', 'scar', 'mk14', 'vss', 'dbs', 'p90', 'knife'], price: 40, col: '#bfefff', desc: '눈 내리는 겨울 · 얼린 상대를 쏘면 산산조각 · Y로 칼이 길어져요' },
+  wood: { name: '나무', icon: '🌳', guns: ['groza', 'm16', 'slr', 'mosin', 'tommy', 'win94', 'knife'], price: 40, col: '#4ff0d0', desc: '쓰러진 자리에서 커다란 나무가 자라요 · 칼은 도끼' },
+  cyber: { name: '사이버', icon: '◈', guns: ['famas', 'g36c', 'mp5k', 'mk12', 'dragunov', 'skorpion', 'knife'], price: 40, col: '#36f0ff', desc: '홀로그램 YOU WIN! 뜬뜨든 뜬! · 칼은 레이저 단검' },
 };
 const SKIN_ALIAS = { r1895: 'revolver', r45: 'revolver' }; // 리볼버 스킨은 R1895·R45 둘 다
 const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버', m249: 'M249', sawed: '소드오프', m24: 'M24', ace32: 'ACE32', uzi: '마이크로 UZI', m416: 'M416', ump: 'UMP45', mini14: 'Mini14', s686: 'S686', deagle: '데저트 이글', akm: 'AKM', scar: 'SCAR-L', mk14: 'Mk14 EBR', vss: 'VSS', dbs: 'DBS', p90: 'P90', groza: 'Groza', m16: 'M16A4', slr: 'SLR', mosin: '모신나강', tommy: '토미건', win94: 'Win94', famas: 'FAMAS', g36c: 'G36C', mp5k: 'MP5K', mk12: 'Mk12', dragunov: '드라구노프', skorpion: '스콜피온' };
@@ -10882,7 +10882,7 @@ function skinFeedWeapon(info) {
 .chs{display:flex;gap:6px;justify-content:center;margin-top:8px}.chs b{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;display:inline-block}.chs b.on{border-color:#fff;box-shadow:0 0 8px #fff}.chs b.lock{font-size:10px;line-height:16px;text-align:center;filter:saturate(.6)}.chs b.prev{border-color:#ffd84a;box-shadow:0 0 8px #ffd84a}.chp{font-size:10.5px;color:#9a9ab8;margin-top:5px}`
     + Object.keys(SKIN_CH).map(b => Object.keys(SKIN_CH[b]).map(c => { const P = SKIN_CH[b][c], k = c ? b + '-' + c : b; return `.feedrow.sk-${k}{background:linear-gradient(90deg,rgba(${P.tbg || P.bg},.85),rgba(8,6,16,.75));border-left:3px solid ${P.ui};box-shadow:0 0 12px ${P.ui}88}`; }).join('')).join('') + `
 #skinshop .panel{max-width:720px}
-.skcards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.skcards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px;max-height:46vh;overflow-y:auto;padding-right:4px}.sktabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.sktabs b{padding:5px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);cursor:pointer;font-size:13px;color:#cfd6ff;white-space:nowrap}.sktabs b.on{background:rgba(255,255,255,.14);color:#fff;box-shadow:0 0 8px currentColor}.sktabs b i{font-style:normal;font-size:11px;opacity:.7;margin-left:4px}.skdesc{font-size:12.5px;color:#aab;margin:6px 0 0}.skdesc b{font-size:14px}
 .skcard{background:linear-gradient(160deg,#1a2350,#0d1124);border:1px solid #3b56c8;border-radius:6px;padding:12px;text-align:center;cursor:pointer}
 .skcard.sel{border-color:#8ff3ff;box-shadow:0 0 14px rgba(120,220,255,.45)}
 .skcard h4{margin:0 0 6px;color:#e6fbff;font-size:16px}.skcard .st{font-size:12px;color:#9fb3ff;min-height:16px;margin-bottom:8px}
@@ -11673,20 +11673,25 @@ function renderSkinShop() {
   $('sk-pts').textContent = ptsTxt(s);
   $('sk-title').textContent = locker ? '🎒 스킨 장착' : '✦ 스킨 상점';
   $('sk-hint').innerHTML = locker ? '산 스킨을 끼우거나 빼요. 한 총에는 스킨 하나만 낄 수 있어요 (단검처럼 둘 다 있으면 고른 걸로 바뀌어요). 게임 중에 바꾸면 다음 라운드부터 바뀌어요.'
-    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 보유 <b style="color:#8ff3ff">${ptsTxt(s)}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션이 나와요. (⚡ 번개 / ◉ 블랙홀 / 🔥 지옥불 / 💧 물결: 장대비와 물방울 구슬 / ❄ 빙결: 눈 내리는 겨울, 얼린 상대를 쏘면 산산조각 / 🌳 나무: 쓰러진 자리에서 커다란 나무가 자라요, 칼은 도끼 / ◈ 사이버: 홀로그램 YOU WIN!, 칼은 레이저 단검)`;
+    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 크로마 <b>${CHROMA_PRICE}포인트</b> · 보유 <b style="color:#8ff3ff">${ptsTxt(s)}P</b>`;
   $('sk-switch').textContent = locker ? '✦ 스킨 상점으로' : '🎒 스킨 장착으로';
-  const keys = locker ? skinKeys().filter(k => s.own.includes(k)) : skinKeys();
+  const all = locker ? skinKeys().filter(k => s.own.includes(k)) : skinKeys();
+  const cols = Object.keys(SKIN_DEFS).filter(c => all.some(k => k.startsWith(c + ':')));
+  if (!cols.includes(SKSHOP.col)) SKSHOP.col = cols.includes(SKSHOP.sel.split(':')[0]) ? SKSHOP.sel.split(':')[0] : cols[0];
+  const keys = all.filter(k => k.startsWith(SKSHOP.col + ':'));
+  // 스킨 종류 탭 (하나만 골라서 보여 줘요 → 스킨이 많아져도 깔끔하게)
+  $('sk-tabs').innerHTML = cols.map(c => { const D = SKIN_DEFS[c], n = D.guns.filter(g => s.own.includes(c + ':' + g)).length; return `<b class="${c === SKSHOP.col ? 'on' : ''}" style="color:${D.col}" data-col="${c}">${D.icon} ${D.name}<i>${n}/${D.guns.length}</i></b>`; }).join('');
+  $('sk-desc').innerHTML = SKSHOP.col ? `<b style="color:${SKIN_DEFS[SKSHOP.col].col}">${SKIN_DEFS[SKSHOP.col].icon} ${SKIN_DEFS[SKSHOP.col].name}</b> · 마무리 모션: ${SKIN_DEFS[SKSHOP.col].desc || ''}<br><span style="font-size:11px;color:#889">아래 동그라미 = 크로마(색). 잠긴 색을 누르면 미리 보고, 한 번 더 누르면 ${CHROMA_PRICE}P로 사요</span>` : '';
   $('sk-prev').style.display = keys.length ? '' : 'none';
   if (!keys.length) { $('sk-cards').innerHTML = `<div class="hint" style="grid-column:1/-1;text-align:center;padding:24px">아직 산 스킨이 없어요. <b>✦ 스킨 상점</b>에서 포인트로 사 보세요.</div>`; skinMenuLabel(); return; }
   let html = '', last = '';
   for (const key of keys) {
     const [k, gk] = key.split(':'), D = SKIN_DEFS[k], own = s.own.includes(key), on = own && skBase(skinFor(gk)) === k; // 실제로 끼워진 스킨만 '장착 중'
-    if (k !== last) { last = k; html += `<div class="skhead" style="color:${D.col}">${D.icon} ${D.name}</div>`; }
     const btn = locker ? `<button class="btn ${on ? '' : 'sub'} small" data-eq="${key}">${on ? '장착 중 ✓ (빼기)' : '장착하기'}</button>`
       : !own ? `<button class="btn small" data-buy="${key}" ${s.pts < D.price ? 'disabled style="opacity:.45"' : ''}>구매 ${D.price}P</button>`
       : `<button class="btn sub small" data-golocker="1">가지고 있어요 · 장착하러 가기</button>`;
     const cur = (s.chroma && chromaOwned(s, key, s.chroma[key]) && s.chroma[key]) || '';
-    const chs = `<div class="chs">${Object.keys(SKIN_CH[k]).map(c => { const have = own && chromaOwned(s, key, c); return `<b class="${have && c === cur ? 'on' : ''} ${have ? '' : 'lock'}" title="${SKIN_CH[k][c].name}${have ? '' : ` · ${CHROMA_PRICE}P`}" style="background:${SKIN_CH[k][c].ui}" data-ch="${key}|${c}">${have ? '' : '🔒'}</b>`; }).join('')}</div><div class="chp">크로마 ${CHROMA_PRICE}P · 잠긴 색을 누르면 미리 보고, 한 번 더 누르면 사요</div>`;
+    const chs = `<div class="chs">${Object.keys(SKIN_CH[k]).map(c => { const have = own && chromaOwned(s, key, c); return `<b class="${have && c === cur ? 'on' : ''} ${have ? '' : 'lock'}" title="${SKIN_CH[k][c].name}${have ? '' : ` · ${CHROMA_PRICE}P`}" style="background:${SKIN_CH[k][c].ui}" data-ch="${key}|${c}">${have ? '' : '🔒'}</b>`; }).join('')}</div>`;
     html += `<div class="skcard ${k} ${SKSHOP.sel === key ? 'sel' : ''}" data-sel="${key}"><h4>${skinKeyName(key)}</h4><div class="st">${own ? (on ? '장착 중' : '빼 둠') + ' · ' + SKIN_CH[k][cur].name : '잠김 · 크로마 3가지'}</div>${btn}${chs}</div>`;
   }
   $('sk-cards').innerHTML = html;
@@ -11704,11 +11709,12 @@ function skinRefreshPlayer() {
   const ov = document.createElement('div'); ov.id = 'skinshop'; ov.className = 'overlay'; ov.style.display = 'none'; ov.style.zIndex = '40';
   ov.innerHTML = `<div class="panel"><h2 style="margin:0 0 4px" id="sk-title">⚡ 스킨 상점 — 번개</h2><span id="sk-pts" style="display:none">0</span>
     <p class="hint" style="margin:0 0 10px" id="sk-hint"></p>
-    <canvas id="sk-prev"></canvas><div class="skcards" id="sk-cards"></div>
+    <div class="sktabs" id="sk-tabs"></div><canvas id="sk-prev"></canvas><div class="skdesc" id="sk-desc"></div><div class="skcards" id="sk-cards"></div>
     <div class="row" style="margin-top:14px;margin-bottom:0"><button class="btn sub" id="sk-close">닫기</button><button class="btn sub" id="sk-switch"></button><span class="hint" id="sk-msg" style="margin-left:10px"></span></div></div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', e => {
-    const t = e.target.closest('[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
+    const t = e.target.closest('[data-col],[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
+    if (t.dataset.col) { SKSHOP.col = t.dataset.col; const s0 = skinData(), ks = skinKeys().filter(k => k.startsWith(t.dataset.col + ':') && (SKSHOP.mode !== 'locker' || s0.own.includes(k))); if (ks[0]) SKSHOP.sel = ks[0]; SKSHOP.prevCh = null; renderSkinShop(); skinPreview(); return; }
     const s = skinData();
     if (t.dataset.ch) { // 크로마: 가진 색은 바로 바꾸고, 잠긴 색은 먼저 미리 보기 → 한 번 더 누르면 포인트로 사요
       const [key, c] = t.dataset.ch.split('|'), cn = SKIN_CH[key.split(':')[0]][c].name, own = s.own.includes(key);
