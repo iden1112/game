@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 146; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 147; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1573,7 +1573,7 @@ const AU = (() => {
       const lite = busy > 14;
       const delay = local ? 0 : s.dist / 343 * 0.35;
       const out = chain(s), T0 = t + delay;
-      const V = s.vol * p.vol * (sk ? 0.45 : 1);
+      const V = s.vol * p.vol * (sk ? 0.22 : 1); // 스킨이면 원래 총소리는 아주 작게 깔기만 (스킨 소리가 잘 들리게)
       if (cat === 'XB') { // 석궁: 줄이 튕기는 '팅~' + 둔한 '퉁'
         tone(out, T0, 0.22, 210, 120, 0.7 * s.vol, 'triangle');
         tone(out, T0, 0.12, 95, 55, 0.9 * s.vol);
@@ -1627,7 +1627,7 @@ const AU = (() => {
       if (hit) { noise(out, t + 0.07, 0.07, 'lowpass', 700, 1, 0.8 * s.vol); tone(out, t + 0.07, 0.07, 160, 70, 0.45 * s.vol); }
     },
     boltShot(pos, local, id) { // 번개 스킨 총소리: 총마다 다른 낮은 '쾅-지직' (벡터는 조금 높게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.15 : 0.85) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.15 : 0.85) * s.vol * 1.3;
       const Q = {
         aug: { z0: 1100, z1: 160, b0: 120, b1: 42, lo: 700, hi: 2100, n: 4, rum: 0.55, len: 0.2 },
         vector: { z0: 1500, z1: 240, b0: 135, b1: 48, lo: 850, hi: 2600, n: 4, rum: 0.45, len: 0.16 }, // 묵직하게
@@ -1709,7 +1709,7 @@ const AU = (() => {
       }
     },
     voidShot(pos, local, id) { // 블랙홀 스킨 총소리: 우주처럼 묵직한 '부웅-' + 공간이 휘는 소리 (총마다 다르게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.05 : 0.8) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.05 : 0.8) * s.vol * 1.3;
       const Q = {
         awm: { s0: 70, s1: 22, len: 0.75, sw0: 1400, sw1: 90, body: 260, tail: 1.4 },
         s12k: { s0: 85, s1: 30, len: 0.45, sw0: 900, sw1: 120, body: 320, tail: 0.8 },
@@ -1767,7 +1767,7 @@ const AU = (() => {
       [392, 466, 587, 784, 932].forEach((f, i) => tone(bus, t + 0.15 + i * 0.09, 1.4, f, f * 0.99, 0.1, 'sine'));
     },
     fireShot(pos, local, id) { // 지옥불 스킨 총소리: 쾅 + 화르륵 불붙는 소리 (총마다 다르게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { m249: { b: 95, len: 0.22, roar: 0.25, cr: 3 }, sawed: { b: 70, len: 0.4, roar: 0.6, cr: 7 }, m24: { b: 60, len: 0.5, roar: 0.75, cr: 6 }, ace32: { b: 90, len: 0.26, roar: 0.3, cr: 4 }, uzi: { b: 120, len: 0.16, roar: 0.18, cr: 2 } }[id] || { b: 90, len: 0.26, roar: 0.3, cr: 4 };
       tone(out, t, Q.len, Q.b * 1.6, Q.b * 0.5, v * 0.7);                                 // 쾅 (낮게)
       noise(out, t, Q.len * 0.6, 'lowpass', 600, 0.8, v * 0.7, 0.002);
@@ -1806,7 +1806,7 @@ const AU = (() => {
       for (let i = 0; i < 40; i++) noise(bus, T + rand(0, 3.2), rand(0.008, 0.03), 'bandpass', rand(1200, 6000), rand(4, 10), rand(0.1, 0.35) * (1 - i / 50)); // 타닥타닥 불똥
     },
     waterShot(pos, local, id) { // 물 스킨 총소리: 퐁/철썩 물 튀는 소리 + 낮은 '툭' (총마다 다르게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { m416: { b: 110, f: 900, sp: 0.18, n: 2 }, ump: { b: 130, f: 1100, sp: 0.14, n: 2 }, mini14: { b: 90, f: 750, sp: 0.25, n: 3 }, s686: { b: 70, f: 520, sp: 0.4, n: 5 }, deagle: { b: 80, f: 650, sp: 0.3, n: 3 } }[id] || { b: 100, f: 850, sp: 0.2, n: 3 };
       tone(out, t, 0.18, Q.b * 1.4, Q.b * 0.6, v * 0.7);                                           // 툭 (낮은 몸통)
       noise(out, t, 0.06, 'lowpass', 900, 0.8, v * 0.5, 0.002);
@@ -1855,7 +1855,7 @@ const AU = (() => {
       for (let i = 0; i < 30; i++) { const tt = t + 0.3 + rand(0, 1.8), f = rand(800, 2400); tone(bus, tt, 0.05, f, f * 1.7, rand(0.04, 0.1)); }
     },
     iceShot(pos, local, id) { // 얼음 스킨 총소리: 얼음판이 "쩍!" 갈라지고 → 잔금이 "짜자작" 퍼지고 → 얼음 조각이 "쨍그랑" 부딪혀요 (몸통은 살짝 낮게)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { akm: 0.9, scar: 1.0, mk14: 0.82, vss: 1.12, dbs: 0.75, p90: 1.18 }[id] || 1;
       tone(out, t, 0.14, 150 * Q, 55 * Q, v * 0.55);                                                  // 낮은 몸통 (쿵)
       noise(out, t, 0.03, 'highpass', 3500, 0.7, v * 0.9, 0.0005);                                    // 쩍! (날카롭게 갈라지는 첫소리)
@@ -1899,7 +1899,7 @@ const AU = (() => {
       tone(bus, T, 1.2, 90, 50, 0.45); [880, 1320, 1760].forEach((f, i) => tone(bus, T + 0.6 + i * 0.1, 1.5, f, f, 0.06, 'sine'));
     },
     woodShot(pos, local, id) { // 나무 스킨 총소리: 나무를 손바닥으로 "통!" 치는 둔탁한 소리 + 마법 같은 중저음 "우웅~"
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { groza: 1.0, m16: 1.08, slr: 0.88, mosin: 0.8, tommy: 1.15, win94: 0.86 }[id] || 1;
       tone(out, t, 0.1, 230 * Q, 95 * Q, v * 0.85);                                                    // 통! (나무 몸통을 치는 낮은 소리)
       noise(out, t, 0.07, 'bandpass', 430 * Q, 3.5, v * 1.1, 0.001);                                   // 속이 빈 나무 울림
@@ -1959,7 +1959,7 @@ const AU = (() => {
       o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.03);
     },
     cyberShot(pos, local, id) { // 사이버 총소리: 낮게 깔리는 레이저 "뿌웅" + 묵직한 쿵 (높은 삐융 소리는 빼요)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { famas: 1.08, g36c: 1.0, mp5k: 1.15, mk12: 0.9, dragunov: 0.78, skorpion: 1.2 }[id] || 1;
       this.cyberSyn(out, t, 'sawtooth', 430 * Q, 95 * Q, 0.17, v * 0.5, 2000, 280, 7);   // 뿌웅 (레이저가 아래로 미끄러져요)
       this.cyberSyn(out, t, 'square', 310 * Q, 78 * Q, 0.13, v * 0.22, 1300, 240, 3);
@@ -2003,7 +2003,7 @@ const AU = (() => {
       N.forEach(([d, f], i) => this.cyberSyn(out, t + d, 'square', f, win ? f : (i === 2 ? f * 0.75 : f * 0.97), win ? 0.12 : (i === 2 ? 0.5 : 0.15), 0.08, 1800, 900, 1, 0.006));
     },
     candyShot(pos, local, id) { // 사탕 총소리: 통통 튀는 "뽁!" (말랑한 중음) + 낮은 퐁
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { bizon: 1.1, js9: 1.0, s1897: 0.78, qbz: 0.95, p18c: 1.2 }[id] || 1;
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(240 * Q, t); o.frequency.exponentialRampToValueAtTime(620 * Q, t + 0.035); o.frequency.exponentialRampToValueAtTime(300 * Q, t + 0.13);
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * 0.55, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.17); // 뽁!
@@ -2044,7 +2044,7 @@ const AU = (() => {
       for (const [d, f] of [[0.9, 196], [1.5, 262], [2.1, 220], [2.7, 196], [3.3, 262]]) tone(bus, t + d, 0.5, f, f, 0.1, 'triangle'); // 낮은 반주
     },
     goldShot(pos, local, id) { // 황금 총소리: 묵직한 쾅 + 금속이 "챙" 울려요 (동전 짤랑 꼬리)
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { mk47: 1.0, lynx: 0.72, p1911: 1.15, mg3: 1.05 }[id] || 1;
       tone(out, t, 0.16, 130 * Q, 50 * Q, v * 0.75);                                          // 쾅 (몸통)
       noise(out, t, 0.05, 'bandpass', 1200 * Q, 1.2, v * 0.7, 0.001);
