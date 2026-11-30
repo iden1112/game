@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 150; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 151; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10672,7 +10672,7 @@ function skinData() {
   if (!s.off || typeof s.off !== 'object') s.off = {};
   if (!Array.isArray(s.chOwn)) s.chOwn = [];
   s.pts = Math.max(0, +s.pts || 0);
-  const gone = s.own.filter(k => !SKIN_DEFS[k.split(':')[0]]); // 없어진 스킨(용)을 샀으면 포인트를 돌려줘요
+  const gone = s.own.filter(k => k.startsWith('dragon:')); // 없어진 용 스킨만 포인트로 돌려줘요 (예전엔 아직 안 불러온 사탕·황금 스킨까지 지워지는 버그가 있었어요)
   if (gone.length) { s.own = s.own.filter(k => !gone.includes(k)); const gc = s.chOwn.filter(k => gone.includes(k.split('|')[0])); s.chOwn = s.chOwn.filter(k => !gc.includes(k)); s.pts += gone.length * 40 + gc.length * CHROMA_PRICE; if (s.chroma) for (const k of gone) delete s.chroma[k]; for (const k of gone) delete s.off[k]; }
   return s;
 }
