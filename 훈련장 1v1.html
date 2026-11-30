@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 140; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 141; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -11613,7 +11613,8 @@ function skinTick(dt) {
 
 // ---------- 스킨 상점 ----------
 const SKSHOP = { mode: 'shop', prevMenu: false, sel: 'bolt:aug', r: null, scene: null, cam: null, model: null, raf: 0 };
-function skinMenuLabel() { const b = $('btn-skins'); if (b) b.textContent = `✦ 스킨 상점 (${skinData().pts}P)`; }
+function ptsTxt(s) { return s.inf ? '∞' : s.pts; } // 무한 계정은 ∞
+function skinMenuLabel() { const b = $('btn-skins'); if (b) b.textContent = `✦ 스킨 상점 (${ptsTxt(skinData())}P)`; }
 function skinKeys() { const r = []; for (const k in SKIN_DEFS) for (const g of SKIN_DEFS[k].guns) r.push(k + ':' + g); return r; }
 function skinKeyName(key) { const [k, g] = key.split(':'), D = SKIN_DEFS[k]; return `${D.icon} ${D.name} ${g === 'knife' ? skinKnifeName(k) : SKIN_GUN_NAME[g]}`; }
 function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 스킨 장착 (보관함)
@@ -11622,7 +11623,7 @@ function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 
   if (SKSHOP.mode === 'locker') { const s = skinData(); if (!s.own.includes(SKSHOP.sel)) { const f = skinKeys().find(k => s.own.includes(k)); if (f) SKSHOP.sel = f; } }
   $('sk-msg').textContent = '';
   ov.style.display = 'flex'; G.menuOpen = true;
-  renderSkinShop();
+  renderSkinShop(); skinGiftCheck(); // 열 때마다 무한 포인트 계정인지 다시 확인
   if (SKSHOP.r) skinPreview();
   if (!SKSHOP.r) {
     SKSHOP.r = new THREE.WebGLRenderer({ canvas: $('sk-prev'), antialias: true, alpha: true });
@@ -11658,10 +11659,10 @@ function skinPreview() {
 }
 function renderSkinShop() {
   const s = skinData(), locker = SKSHOP.mode === 'locker', price = SKIN_DEFS.bolt.price;
-  $('sk-pts').textContent = s.pts;
+  $('sk-pts').textContent = ptsTxt(s);
   $('sk-title').textContent = locker ? '🎒 스킨 장착' : '✦ 스킨 상점';
   $('sk-hint').innerHTML = locker ? '산 스킨을 끼우거나 빼요. 한 총에는 스킨 하나만 낄 수 있어요 (단검처럼 둘 다 있으면 고른 걸로 바뀌어요). 게임 중에 바꾸면 다음 라운드부터 바뀌어요.'
-    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 보유 <b style="color:#8ff3ff">${s.pts}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션이 나와요. (⚡ 번개 / ◉ 블랙홀 / 🔥 지옥불 / 💧 물결: 장대비와 물방울 구슬 / ❄ 빙결: 눈 내리는 겨울, 얼린 상대를 쏘면 산산조각 / 🌳 나무: 쓰러진 자리에서 커다란 나무가 자라요, 칼은 도끼 / ◈ 사이버: 홀로그램 YOU WIN!, 칼은 레이저 단검)`;
+    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 보유 <b style="color:#8ff3ff">${ptsTxt(s)}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션이 나와요. (⚡ 번개 / ◉ 블랙홀 / 🔥 지옥불 / 💧 물결: 장대비와 물방울 구슬 / ❄ 빙결: 눈 내리는 겨울, 얼린 상대를 쏘면 산산조각 / 🌳 나무: 쓰러진 자리에서 커다란 나무가 자라요, 칼은 도끼 / ◈ 사이버: 홀로그램 YOU WIN!, 칼은 레이저 단검)`;
   $('sk-switch').textContent = locker ? '✦ 스킨 상점으로' : '🎒 스킨 장착으로';
   const keys = locker ? skinKeys().filter(k => s.own.includes(k)) : skinKeys();
   $('sk-prev').style.display = keys.length ? '' : 'none';
@@ -11712,7 +11713,7 @@ function skinRefreshPlayer() {
       if (!again) { $('sk-msg').textContent = `${skinKeyName(key)} · ${cn} 미리 보기 — ${own ? `한 번 더 누르면 ${CHROMA_PRICE}P로 사요` : '스킨을 먼저 사야 크로마를 살 수 있어요'}`; return; }
       if (!own) { $('sk-msg').textContent = '스킨을 먼저 사야 크로마를 살 수 있어요'; return; }
       if (s.pts < CHROMA_PRICE) { $('sk-msg').textContent = `포인트가 모자라요 (${CHROMA_PRICE}P 필요, 지금 ${s.pts}P)`; return; }
-      s.pts -= CHROMA_PRICE; s.chOwn.push(key + '|' + c); s.chroma = s.chroma || {}; s.chroma[key] = c; SKSHOP.prevCh = null;
+      if (!s.inf) s.pts -= CHROMA_PRICE; s.chOwn.push(key + '|' + c); s.chroma = s.chroma || {}; s.chroma[key] = c; SKSHOP.prevCh = null;
       saveSettings(); skinRefreshPlayer(); skinPreview(); renderSkinShop();
       $('sk-msg').textContent = `${skinKeyName(key)} · ${cn} 크로마를 샀어요!`; (key.startsWith('void') ? AU.voidKill : AU.boltKill)(2); return;
     }
@@ -11721,7 +11722,7 @@ function skinRefreshPlayer() {
     if (t.dataset.buy) {
       const key = t.dataset.buy, D = SKIN_DEFS[key.split(':')[0]];
       if (s.pts < D.price || s.own.includes(key)) return;
-      s.pts -= D.price; s.own.push(key); skinEquipOnly(s, key); saveSettings();
+      if (!s.inf) s.pts -= D.price; s.own.push(key); skinEquipOnly(s, key); saveSettings();
       $('sk-msg').textContent = `${skinKeyName(key)} 를 샀어요!`; (key.startsWith('void') ? AU.voidKill : AU.boltKill)(3); skinRefreshPlayer();
     } else if (t.dataset.eq) {
       const key = t.dataset.eq, isOn = skBase(skinFor(key.split(':')[1])) === key.split(':')[0]; if (isOn) s.off[key] = true; else skinEquipOnly(s, key); saveSettings(); skinRefreshPlayer();
@@ -11752,7 +11753,7 @@ async function skinGiftCheck() {
     const h = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
     const list = SKIN_GIFTS[h]; if (!list || !CLOUD.on) return;
     const s = skinData(); s.gifts = s.gifts || {};
-    if (SKIN_INF.includes(h) && s.pts < 90000) { s.pts = 99999; saveSettings(); skinMenuLabel(); try { if ($('skinshop').style.display !== 'none') renderSkinShop(); } catch (e) {} } // 포인트 무한: 써도 계속 다시 채워져요
+    if (SKIN_INF.includes(h) && (!s.inf || s.pts < 99999)) { const first = !s.inf; s.inf = true; s.pts = 99999; saveSettings(); if (first) try { HUD.toast('✦ 포인트 무한 계정이에요 (∞)'); } catch (e) {} skinMenuLabel(); try { if ($('skinshop').style.display !== 'none') renderSkinShop(); } catch (e) {} } // 포인트 무한: 써도 계속 다시 채워져요
     for (const gift of [].concat(list)) { // 선물마다 한 번만
       if (s.gifts[gift.id]) continue;
       s.gifts[gift.id] = 1; s.pts += gift.pts; saveSettings(); skinMenuLabel();
