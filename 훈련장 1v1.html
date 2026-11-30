@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 132; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 133; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1854,13 +1854,17 @@ const AU = (() => {
       const w = longNoise(bus, t, 1.6, 'bandpass', 2000, 0.7, 0.9, 0.01); if (w) { w.frequency.setValueAtTime(4000, t); w.frequency.exponentialRampToValueAtTime(700, t + 1.5); }
       for (let i = 0; i < 30; i++) { const tt = t + 0.3 + rand(0, 1.8), f = rand(800, 2400); tone(bus, tt, 0.05, f, f * 1.7, rand(0.04, 0.1)); }
     },
-    iceShot(pos, local, id) { // 얼음 스킨 총소리: 얼음 결정이 쩍 깨지는 소리 (살짝 낮게) + 맑은 울림
+    iceShot(pos, local, id) { // 얼음 스킨 총소리: 얼음판이 "쩍!" 갈라지고 → 잔금이 "짜자작" 퍼지고 → 얼음 조각이 "쨍그랑" 부딪혀요 (몸통은 살짝 낮게)
       if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
-      const Q = { akm: 0.9, scar: 1.0, mk14: 0.8, vss: 1.15, dbs: 0.7, p90: 1.2 }[id] || 1;
-      tone(out, t, 0.2, 120 * Q, 50 * Q, v * 0.6);                                                   // 쿵 (낮게)
-      noise(out, t, 0.05, 'highpass', 2500, 0.7, v * 0.55, 0.001);                                   // 쩍!
-      for (let i = 0; i < 4; i++) noise(out, t + 0.01 + i * rand(0.008, 0.02), 0.015, 'bandpass', rand(1800, 4200) * Q, rand(8, 14), v * rand(0.3, 0.6)); // 짜작 (결정이 갈라지는 소리)
-      [1, 1.5, 2.4].forEach((m, i) => tone(out, t + 0.01, 0.35 - i * 0.08, 620 * Q * m, 600 * Q * m, v * (0.12 - i * 0.03), 'sine')); // 땡- (얼음이 울리는 맑은 소리, 낮게)
+      const Q = { akm: 0.9, scar: 1.0, mk14: 0.82, vss: 1.12, dbs: 0.75, p90: 1.18 }[id] || 1;
+      tone(out, t, 0.14, 150 * Q, 55 * Q, v * 0.55);                                                  // 낮은 몸통 (쿵)
+      noise(out, t, 0.03, 'highpass', 3500, 0.7, v * 0.9, 0.0005);                                    // 쩍! (날카롭게 갈라지는 첫소리)
+      noise(out, t + 0.002, 0.05, 'bandpass', 2200 * Q, 1.2, v * 0.6, 0.001);
+      const cr = 14 + Math.floor(Math.random() * 6);                                                   // 짜자작 (잔금이 빠르게 퍼지는 소리)
+      for (let i = 0; i < cr; i++) { const tt = t + 0.006 + Math.pow(i / cr, 1.6) * 0.11; noise(out, tt, rand(0.003, 0.008), 'bandpass', rand(2500, 7500), rand(12, 22), v * rand(0.18, 0.45) * (1 - i / cr * 0.6)); }
+      for (const [f, d, a] of [[1, 0.22, 0.11], [2.76, 0.12, 0.07], [5.4, 0.07, 0.05]]) {             // 쨍- (얼음이 울리는 유리 같은 소리, 배음이 어긋나 차갑게)
+        const fr = 980 * Q * f * rand(0.98, 1.02); tone(out, t + 0.004, d, fr, fr * 0.995, v * a, 'sine'); }
+      for (let i = 0; i < 3; i++) { const tt = t + 0.05 + i * rand(0.03, 0.06), fr = rand(2600, 4200) * Q; tone(out, tt, 0.05, fr, fr * 1.01, v * rand(0.05, 0.09), 'sine'); noise(out, tt, 0.004, 'highpass', 6000, 0.7, v * 0.1); } // 쨍그랑 (튀는 얼음 조각)
     },
     iceKill(n) { // 얼음 처치 소리: 쩌정! + 맑은 종소리
       if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.122, Math.min(4, (n || 1) - 1));
