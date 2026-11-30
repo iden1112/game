@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 145; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 146; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2094,59 +2094,6 @@ const AU = (() => {
       const brass = (d, fs, len) => { for (const f of fs) for (const dt2 of [1, 1.004]) this.cyberSyn(bus, t + d, 'sawtooth', f * dt2, f * dt2, len, 0.045, 400, 2400, 1, 0.05); };
       brass(1.3, [262, 330, 392], 0.35); brass(1.7, [294, 349, 440], 0.25); brass(1.98, [330, 392, 494], 0.25); brass(2.3, [392, 494, 587, 784], 1.4); // 빠-빠-빠 빠아~
       tone(bus, t + 1.3, 0.6, 65, 50, 0.35); tone(bus, t + 2.3, 1.2, 65, 45, 0.45);
-    },
-    dragonGrowl(bus, t, dur, vol, f0, f1) { // 으르렁: 톱니파 + 떨림(LFO) + 거친 잡음, 낮게
-      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), trem = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
-      o.type = 'sawtooth'; o2.type = 'square'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.15, t + dur * 0.3); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-      o2.frequency.setValueAtTime(f0 * 0.5, t); o2.frequency.exponentialRampToValueAtTime(f1 * 0.5, t + dur);
-      lfo.frequency.value = 28; lg.gain.value = 0.45; lfo.connect(lg); lg.connect(trem.gain); trem.gain.value = 0.6;
-      f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1400, t + dur * 0.3); f.frequency.exponentialRampToValueAtTime(400, t + dur); f.Q.value = 3;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.15, dur * 0.2)); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      const ws = ctx.createWaveShaper(); ws.curve = darkCurve();
-      o.connect(f); o2.connect(f); f.connect(ws); ws.connect(trem); trem.connect(g); g.connect(bus); [o, o2, lfo].forEach(x => { x.start(t); x.stop(t + dur + 0.05); });
-      const w = longNoise(bus, t, dur, 'bandpass', 500, 1.2, vol * 0.6, Math.min(0.15, dur * 0.2)); if (w) { w.frequency.setValueAtTime(380, t); w.frequency.linearRampToValueAtTime(800, t + dur * 0.3); w.frequency.exponentialRampToValueAtTime(300, t + dur); }
-    },
-    dragonShot(pos, local, id) { // 용 총소리: 불덩이가 "후왁!" 터지는 소리 + 낮은 으르렁 꼬리
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
-      const Q = { qbu: 0.9, dp28: 1.0, crossbow: 1.2, o12: 0.75, p92: 1.15 }[id] || 1;
-      tone(out, t, 0.18, 120 * Q, 42 * Q, v * 0.8);                                         // 쿵
-      const w = longNoise(out, t, 0.22, 'bandpass', 700 * Q, 0.9, v * 0.75, 0.004); if (w) { w.frequency.setValueAtTime(1400 * Q, t); w.frequency.exponentialRampToValueAtTime(260 * Q, t + 0.2); } // 후왁 (불꽃이 터져요)
-      noise(out, t, 0.03, 'bandpass', 900 * Q, 1.5, v * 0.45, 0.001);
-      this.dragonGrowl(out, t + 0.02, 0.22, v * 0.16, 95 * Q, 55 * Q);                      // 으르릉 (짧게)
-    },
-    dragonKill(n) { // 용 처치 소리: 짧은 포효 + 불꽃 화르륵
-      if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.08, Math.min(4, (n || 1) - 1));
-      this.dragonGrowl(out, t, 0.55, 0.22, 120 * k, 70);
-      const w = longNoise(out, t + 0.05, 0.4, 'bandpass', 900, 1, 0.25, 0.03); if (w) { w.frequency.setValueAtTime(400, t); w.frequency.exponentialRampToValueAtTime(2000, t + 0.2); }
-    },
-    dragonSwing(pos, local) { // 발톱 휘두르기: 화륵 + 날카로운 휙
-      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.8 : 0.5) * s.vol;
-      const w = longNoise(out, t, 0.3, 'bandpass', 900, 1, v * 0.55, 0.02); if (w) { w.frequency.setValueAtTime(400, t); w.frequency.exponentialRampToValueAtTime(1800, t + 0.12); w.frequency.exponentialRampToValueAtTime(500, t + 0.3); }
-      tone(out, t, 0.25, 110, 70, v * 0.2);
-    },
-    dragonTick(out, t, last, v) { // 장전: 화륵 + 철컥 (마지막엔 그르릉)
-      noise(out, t, 0.03, 'bandpass', 1200, 2, 0.25 * v, 0.002); const w = longNoise(out, t, 0.15, 'bandpass', 700, 1, 0.15 * v, 0.02);
-      if (last) this.dragonGrowl(out, t + 0.03, 0.35, 0.12, 90, 60);
-    },
-    dragonRoar(pos, vol = 1) { // 크게 포효
-      if (!ctx) return; const t = ctx.currentTime, bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
-      const verb = epicVerb(); if (verb && vol > 0.5) { const send = ctx.createGain(); send.gain.value = 0.5; bus.connect(send); send.connect(verb); }
-      this.dragonGrowl(bus, t, 1.4 * Math.max(0.5, vol), 0.4 * vol, 140, 70); this.dragonGrowl(bus, t + 0.05, 1.3 * Math.max(0.5, vol), 0.25 * vol, 95, 48);
-    },
-    dragonBreath(pos, vol = 1) { // 불 뿜기: 화아아아 + 땅에 닿아 우르르
-      if (!ctx) return; const t = ctx.currentTime, bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus); const d = 1.5 * Math.max(0.4, vol);
-      const verb = epicVerb(); if (verb && vol > 0.5) { const send = ctx.createGain(); send.gain.value = 0.35; bus.connect(send); send.connect(verb); }
-      const w = longNoise(bus, t + 0.15, d, 'bandpass', 700, 0.7, 0.7 * vol, 0.12); if (w) { w.frequency.setValueAtTime(500, t); w.frequency.linearRampToValueAtTime(1100, t + 0.6); w.frequency.linearRampToValueAtTime(600, t + d); }
-      longNoise(bus, t + 0.25, d, 'lowpass', 120, 0.7, 0.5 * vol, 0.2);
-      for (let i = 0; i < 16 * vol; i++) noise(bus, t + 0.3 + rand(0, d), 0.012, 'bandpass', rand(1500, 4000), 8, 0.12 * vol);
-      this.dragonGrowl(bus, t, 0.5, 0.2 * vol, 110, 80);
-    },
-    dragonStart(pos) { // 용 마무리: 멀리서 날개 바람 + 큰 북소리 같은 쿵쿵
-      if (!ctx) return; const t = ctx.currentTime, bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
-      const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = 0.5; bus.connect(send); send.connect(verb); }
-      for (const d of [0, 0.5, 1.0, 1.5, 4.3, 4.8]) { const w = longNoise(bus, t + d, 0.45, 'bandpass', 300, 0.8, 0.3, 0.12); } // 휘익 (몸이 바람을 가르는 소리)
-      for (const d of [0.0, 0.35, 2.2, 2.4]) tone(bus, t + d, 0.6, 70, 38, 0.45);
-      longNoise(bus, t, 5.5, 'lowpass', 90, 0.7, 0.3, 0.8);
     },
     preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
@@ -10721,6 +10668,8 @@ function skinData() {
   if (!s.off || typeof s.off !== 'object') s.off = {};
   if (!Array.isArray(s.chOwn)) s.chOwn = [];
   s.pts = Math.max(0, +s.pts || 0);
+  const gone = s.own.filter(k => !SKIN_DEFS[k.split(':')[0]]); // 없어진 스킨(용)을 샀으면 포인트를 돌려줘요
+  if (gone.length) { s.own = s.own.filter(k => !gone.includes(k)); const gc = s.chOwn.filter(k => gone.includes(k.split('|')[0])); s.chOwn = s.chOwn.filter(k => !gc.includes(k)); s.pts += gone.length * 40 + gc.length * CHROMA_PRICE; if (s.chroma) for (const k of gone) delete s.chroma[k]; for (const k of gone) delete s.off[k]; }
   return s;
 }
 function skinFor(id) { // 이 총에 끼울 스킨 (산 것 + 끼워 둔 것)
@@ -12747,205 +12696,6 @@ function goldInspectTick(k, dt, w, p) {
 }
 SKIN_EXT.gold = { mats: goldMats, wrap: goldWrapGun, knife: buildGoldKnife, knifeName: '보석 단검', finisher: goldFinisher, tick: goldTick, inspInit: goldInspectInit, inspTick: goldInspectTick,
   swing: (actor, kind, side, KP, sk) => fireSwingFx(actor, kind, side, KP, sk, 'gold'), bg: 'radial-gradient(ellipse at center,#7a5410 0%,#120a02 75%)' };
-
-// ================= 🐉 용 스킨 =================
-// 총: 용 비늘 (틈 사이로 용암빛) + 상아색 뿔·가시, 총구엔 용의 턱과 빛나는 눈 / 칼 = 용 발톱 단검
-// 마무리: 하늘이 붉어지고, 긴 용이 하늘에서 날아와 쓰러진 자리를 빙빙 돌다가 불을 뿜고 날아가요
-// 자세히 보기: 작은 용 영혼이 총을 빙글빙글 감아 돌다가 총구 앞에서 작은 불을 뿜고 사라져요
-SKIN_DEFS.dragon = { name: '용', icon: '🐉', guns: ['qbu', 'dp28', 'crossbow', 'o12', 'p92', 'knife'], price: 40, col: '#ff6a2a', desc: '하늘에서 용이 날아와 빙빙 돌다 불을 뿜어요 · 칼은 용 발톱' };
-Object.assign(SKIN_GUN_NAME, { qbu: 'QBU', dp28: 'DP-28', crossbow: '석궁', o12: 'O12', p92: 'P92' });
-SKIN_CH.dragon = {
-  '': { name: '적룡', ui: '#ff6a2a', base: 0x3a0a08, mid: 0x1c0504, acc: 0xe8d8b0, en: 0xff6a1a, enE: 0xff3a00, eye: 0xffd040, flame: [1.0, 0.35, 0.05], hot: [1.0, 0.85, 0.3],
-    c: ['255,240,180', '255,140,30', '200,30,5', '60,10,5'], sky: [0.35, 0.06, 0.03], skyBg: 0x2a0805, fog: 0x3a0e06, hemi: 0xff8a5a, light: 0xff6a2a, cloud: [0.4, 0.12, 0.08], part: 0xffa040, tbg: '150,30,10' },
-  b: { name: '청룡', ui: '#3affd8', base: 0x0a3a3a, mid: 0x041818, acc: 0xd8e8e0, en: 0x3affd8, enE: 0x00c0a0, eye: 0xb0fff0, flame: [0.1, 1.0, 0.85], hot: [0.8, 1.0, 1.0],
-    c: ['230,255,255', '100,240,255', '20,120,200', '5,20,60'], sky: [0.03, 0.12, 0.2], skyBg: 0x061826, fog: 0x0a2030, hemi: 0x8affe8, light: 0x40e0ff, cloud: [0.1, 0.25, 0.3], part: 0x9ffff0, tbg: '10,110,130' },
-  k: { name: '흑룡', ui: '#c07aff', base: 0x16141c, mid: 0x08080a, acc: 0xa89ab8, en: 0xb04aff, enE: 0x7a10ff, eye: 0xe0b0ff, flame: [0.65, 0.2, 1.0], hot: [0.95, 0.8, 1.0],
-    c: ['250,235,255', '200,120,255', '110,30,220', '30,5,60'], sky: [0.1, 0.03, 0.16], skyBg: 0x10061c, fog: 0x1a0a2a, hemi: 0xc09aff, light: 0xa050ff, cloud: [0.2, 0.12, 0.3], part: 0xd0a0ff, tbg: '80,20,140' },
-};
-skinAddCss('dragon');
-function dragonFlowMat(m, amt, P, freq) { // 비늘: 엇갈린 반달 무늬, 비늘 틈에서 용암빛이 숨 쉬듯 일렁여요
-  const C1 = new THREE.Vector3(...P.flame), C2 = new THREE.Vector3(...P.hot);
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uT: SK_FLOW.uT, uAmt: { value: amt }, uC1: { value: C1 }, uC2: { value: C2 }, uF: { value: freq } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gpos;\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = gpos;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform float uAmt; uniform float uF; uniform vec3 uC1, uC2; varying vec3 vG;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 q = vec2(vG.z, vG.y + vG.x * 0.7) * uF; float row = floor(q.y); q.x += mod(row, 2.0) * 0.5;
-        vec2 f = fract(q); float d = length(vec2(f.x - 0.5, f.y * 1.15)); float inS = 1.0 - smoothstep(0.5, 0.56, d); float edge = smoothstep(0.43, 0.5, d) * inS;
-        diffuseColor.rgb *= 0.45 + 0.8 * inS * (0.35 + 0.65 * f.y) * (1.0 - edge * 0.6);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float pul = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(vG.z * 7.0 - uT * 2.2 + vG.y * 5.0), 3.0);
-        totalEmissiveRadiance += (uC1 * edge * pul * 0.9 + uC2 * edge * pow(pul, 4.0) * 0.4) * uAmt;`);
-  };
-  m.customProgramCacheKey = () => 'skdragon' + amt + '_' + freq;
-  return m;
-}
-function dragonMats(sk) {
-  const P = skPal(sk);
-  const M = {
-    base: new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.4, metalness: 0.5, emissive: 0x000000 }),
-    mid: new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.45, metalness: 0.5 }),
-    accent: new THREE.MeshStandardMaterial({ color: P.acc, roughness: 0.55, metalness: 0.05 }),                        // 상아색 뿔·가시
-    energy: new THREE.MeshStandardMaterial({ color: P.en, roughness: 0.3, metalness: 0.2, emissive: P.enE, emissiveIntensity: 1.3 }),
-  };
-  dragonFlowMat(M.base, 1, P, 80); dragonFlowMat(M.mid, 0.8, P, 80);
-  M.eye = new THREE.MeshBasicMaterial({ color: P.eye });
-  M.body = new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.4, metalness: 0.45 }); dragonFlowMat(M.body, 1, P, 9);   // 큰 용 몸통 (비늘 크게)
-  M.belly = new THREE.MeshStandardMaterial({ color: P.acc, roughness: 0.6, metalness: 0.05 });
-  return M;
-}
-function dragonHornGeo(len, r0, bend, sc = 1) { const pts = []; for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push(new V3(0, Math.sin(u * bend) * len * 0.35, -u * len)); } return woodG(woodTaper(new THREE.CatmullRomCurve3(pts), 16, r0, r0 * 0.1, 6), sc); }
-// 총 꾸미기: 아래쪽 가시 줄, 총구 쪽 용의 턱 + 빛나는 눈 + 뒤로 뻗은 뿔, 개머리판 끝 말린 뿔
-function dragonWrapGun(g, sk) {
-  const M = getSkinMats(sk), K = gunBins(g); if (!K) return;
-  for (let i = 0; i < 7; i++) { const z = lerp(K.z1 - K.L * 0.1, K.z0 + K.L * 0.3, i / 6), p = K.bottom(z, 0); if (Math.abs(K.bin(z).y0 - K.B[Math.floor(K.B.length / 2)].y0) > 0.06) continue;
-    const c = kitMesh(g, new THREE.ConeGeometry(0.005, 0.02, 5), M.accent, p.x, p.y - 0.007, p.z); c.rotation.x = Math.PI + 0.6; }
-  const zf = K.z0 + K.L * 0.05, bf = K.bin(zf), cy = (bf.y0 + bf.y1) / 2, hx = (bf.x1 - bf.x0) / 2 + 0.006;
-  for (const s of [1, -1]) { // 위·아래 턱 (총구를 감싸요), 이빨
-    const yj = s > 0 ? Math.min(cy + 0.012, K.capY - 0.006) : cy - 0.014, j = kitMesh(g, new THREE.ConeGeometry(Math.max(0.012, hx), 0.07, 4), M.base, 0, yj, zf + 0.02); j.rotation.x = -Math.PI / 2; j.rotation.y = Math.PI / 4; j.scale.set(1, 1, 0.45);
-    for (let i = 0; i < 3; i++) for (const x of [-1, 1]) { const tth = kitMesh(g, new THREE.ConeGeometry(0.0022, 0.009, 4), M.accent, x * hx * 0.55, yj - s * 0.006, zf + 0.002 - i * 0.012); tth.rotation.x = s > 0 ? Math.PI : 0; } }
-  for (const s of [-1, 1]) { const p = K.side(zf + 0.05, s, 0.62, 0.002); kitMesh(g, new THREE.SphereGeometry(0.0045, 10, 8), M.eye, p.x, p.y, p.z); // 눈
-    const h = kitMesh(g, dragonHornGeo(0.09, 0.005, -1.2), M.accent, p.x + s * 0.002, p.y + 0.004, p.z + 0.006); h.rotation.y = Math.PI + s * 0.15; h.rotation.x = -0.15; } // 뒤로 뻗은 뿔
-  const zb = K.z1 - 0.005;
-  for (const s of [-1, 1]) { const p = K.side(zb - 0.02, s, 0.6, 0.0); kitMesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curlPts(p, new V3(s, 0.3, 0).normalize(), new V3(0, 0, 1), 0.016, 1.1)), 20, 0.004, 6, false), M.accent); }
-}
-// 용 발톱 단검: 휘어진 흑요석 발톱 칼날 + 용암빛 날 + 상아 뿔 코등이 + 빛나는 용의 눈 구슬
-function buildDragonKnife(sk) {
-  const M = getSkinMats(sk), g = new THREE.Group();
-  const s = new THREE.Shape(); s.moveTo(0, -0.016); s.quadraticCurveTo(0.1, -0.024, 0.19, 0.03); s.quadraticCurveTo(0.1, 0.008, 0, 0.016); s.closePath();
-  const bg = new THREE.ExtrudeGeometry(s, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 16 }); bg.translate(0, 0, -0.0025); bg.rotateY(Math.PI / 2);
-  kitMesh(g, bg, M.base, 0, 0.002, -0.035, 2);
-  const ed = []; for (let i = 0; i <= 16; i++) { const u = i / 16, a = new V3(0, 0, 0); a.set(0, (1 - u) * (1 - u) * -0.016 + 2 * (1 - u) * u * -0.024 + u * u * 0.03, -((2 * (1 - u) * u) * 0.1 + u * u * 0.19)); ed.push(a.add(new V3(0, 0.002 - 0.001, -0.035))); }
-  kitMesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ed), 30, 0.0022, 5, false), M.energy, 0, 0, 0, 2);   // 용암빛 날
-  for (const x of [-1, 1]) { const h = kitMesh(g, dragonHornGeo(0.05, 0.006, 1.6, 2), M.accent, x * 0.012, 0.004, -0.03); h.rotation.y = x * 0.5; h.rotation.x = -0.4; } // 앞으로 휜 뿔 코등이
-  kitMesh(g, new THREE.CylinderGeometry(0.013, 0.012, 0.11, 10), M.base, 0, 0, 0.03, 2).rotation.x = Math.PI / 2;
-  for (const z of [-0.01, 0.02, 0.05]) kitMesh(g, new THREE.TorusGeometry(0.0135, 0.003, 6, 14), M.accent, 0, 0, z, 2);
-  kitMesh(g, new THREE.SphereGeometry(0.016, 14, 10), M.energy, 0, 0, 0.09, 2);
-  kitMesh(g, new THREE.BoxGeometry(0.004, 0.026, 0.004), M.eye, 0, 0, 0.074, 2);                                       // 세로로 갈라진 눈동자
-  g.userData.dragon = true; return g;
-}
-// ---------- 용 몸 만들기 (마무리·자세히 보기 같이 써요): 머리 + 마디 N개 (꼬리로 갈수록 가늘게) + 등 가시 + 다리 ----------
-function dragonBuild(M, N, R0, gs) {
-  const g = new THREE.Group(), segs = [], seg = new THREE.IcosahedronGeometry(1, 2); woodG(seg, gs);
-  const spikeG = new THREE.ConeGeometry(0.35, 1.1, 5); spikeG.translate(0, 0.55, 0);
-  for (let i = 0; i < N; i++) {
-    const u = i / (N - 1), r = R0 * (u < 0.12 ? lerp(0.75, 1, u / 0.12) : lerp(1, 0.12, Math.pow((u - 0.12) / 0.88, 1.1)));
-    const m = new THREE.Mesh(seg, M.body); m.scale.set(r, r * 0.92, r * 1.7); m.userData.r = r; g.add(m); segs.push(m);
-    if (i % 2 === 0 && i < N - 2) { const sp = new THREE.Mesh(spikeG, M.accent); sp.position.set(0, 0.8, 0); sp.rotation.x = -0.6; sp.scale.setScalar(0.55 + (1 - u) * 0.3); m.add(sp); }
-    if (i === 5 || i === 16) for (const s of [-1, 1]) { const leg = new THREE.Group(); leg.position.set(s * 0.8, -0.5, 0); m.add(leg); // 다리 + 발톱 3개
-      const th = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 1.1, 8), M.body); th.position.y = -0.4; th.rotation.z = s * 0.5; leg.add(th);
-      for (let c = -1; c <= 1; c++) { const cl = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.45, 5), M.accent); cl.position.set(s * 0.32 + c * 0.12, -0.95, 0.15); cl.rotation.x = 1.9; leg.add(cl); } }
-    if (i === N - 1) { const tf = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 4), M.energy); tf.rotation.x = Math.PI / 2; tf.position.z = -1.8; tf.scale.set(1, 1, 0.35); m.add(tf); } // 꼬리 끝 불꽃 깃
-  }
-  // 머리 (앞 = +z)
-  const H = new THREE.Group(); g.add(H); const R = R0 * 1.05;
-  const skull = new THREE.Mesh(seg, M.body); skull.scale.set(R, R * 0.85, R * 1.1); H.add(skull);
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), M.body); snout.scale.set(R * 1.1, R * 0.55, R * 1.6); snout.position.set(0, R * 0.05, R * 1.3); H.add(snout);
-  const nose = new THREE.Mesh(seg, M.body); nose.scale.set(R * 0.62, R * 0.36, R * 0.4); nose.position.set(0, R * 0.12, R * 2.05); H.add(nose);
-  const jaw = new THREE.Group(); jaw.position.set(0, -R * 0.3, R * 0.3); H.add(jaw); // 아래턱 (불을 뿜을 때 벌어져요)
-  const jm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), M.body); jm.scale.set(R * 0.95, R * 0.28, R * 1.7); jm.position.set(0, -R * 0.05, R * 0.95); jaw.add(jm);
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const tU = new THREE.Mesh(new THREE.ConeGeometry(R * 0.08, R * 0.3, 4), M.accent); tU.position.set(s * R * 0.42, -R * 0.28, R * (1.0 + i * 0.3)); tU.rotation.x = Math.PI; H.add(tU);
-    const tL = new THREE.Mesh(new THREE.ConeGeometry(R * 0.07, R * 0.25, 4), M.accent); tL.position.set(s * R * 0.38, R * 0.12, R * (0.75 + i * 0.3)); jaw.add(tL); }
-  const glow = vTex('glow', null); H.userData.eyes = [];
-  for (const s of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(R * 0.16, 10, 8), M.eye); e.position.set(s * R * 0.55, R * 0.32, R * 0.6); H.add(e);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(R * 0.5, R * 0.14, R * 0.5), M.body); brow.position.set(s * R * 0.5, R * 0.5, R * 0.55); brow.rotation.z = -s * 0.35; H.add(brow);
-    const horn = new THREE.Mesh(dragonHornGeo(R * 2.6, R * 0.2, -1.3, gs), M.accent); horn.position.set(s * R * 0.45, R * 0.6, R * 0.1); horn.rotation.y = s * 0.35; horn.rotation.x = -0.35; H.add(horn);
-    const wpts = []; for (let k = 0; k <= 10; k++) { const u = k / 10; wpts.push(new V3(s * (R * 0.5 + u * R * 1.5), R * 0.05 - Math.sin(u * 3) * R * 0.4, R * 1.9 - u * R * 2.8)); } // 수염
-    H.add(new THREE.Mesh(woodTaper(new THREE.CatmullRomCurve3(wpts), 20, R * 0.07, R * 0.015, 5), M.energy));
-  }
-  for (let i = 0; i < 5; i++) { const mn = new THREE.Mesh(spikeG, M.accent); mn.scale.setScalar(R * 0.5); mn.position.set((i - 2) * R * 0.2, R * 0.55, -R * 0.5 - Math.abs(i - 2) * R * 0.1); mn.rotation.x = -1.1; H.add(mn); } // 갈기
-  g.userData = { segs, H, jaw, R };
-  return g;
-}
-const _dgA = new V3(), _dgB = new V3();
-function dragonPose(D, curve, s, sp, L, look) { // 머리가 곡선 위 s 에 있고, 몸 마디는 sp 간격으로 뒤따라요
-  const { segs, H } = D.userData; const at = (x, out) => curve.getPointAt(clamp(x / L, 0, 1), out);
-  D.updateMatrixWorld(true); const W = (v) => D.localToWorld(_dgB.copy(v)); // lookAt 은 세상 좌표로
-  at(s, H.position); H.visible = s > 0.01; if (look) H.lookAt(look); else { at(s + sp, _dgA); H.lookAt(W(_dgA)); }
-  let prev = H.position;
-  for (let i = 0; i < segs.length; i++) { const m = segs[i], x = s - (i + 1) * sp; m.visible = x > 0.01; at(x, m.position); m.lookAt(W(prev)); prev = m.position; }
-  D.updateMatrixWorld(true);
-}
-// ---------- 마무리 모션 ----------
-function dragonFinisher(pos, sk) {
-  const F = kitFin('dragon', pos, sk, { fl: [], fT: 0, roared: [false, false], breathOn: false }), P = F.pal, R = F.root, M = getSkinMats(sk), cam = CAM.cam || camera;
-  R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z); // +z 가 카메라 쪽
-  const pts = [new V3(-30, 26, -46), new V3(-16, 15, -26), new V3(-8, 8, -12)];
-  for (let i = 0; i <= 11; i++) { const a = -2.4 + i / 11 * Math.PI * 2.3, r = 7 - i * 0.15; pts.push(new V3(Math.cos(a) * r, 4.6 + Math.sin(i * 0.9) * 0.8, Math.sin(a) * r - 1)); }
-  pts.push(new V3(8, 12, -10), new V3(20, 24, -30), new V3(34, 34, -55));
-  F.curve = new THREE.CatmullRomCurve3(pts); F.L = F.curve.getLength();
-  const lens = F.curve.getLengths(600), sAt = (i) => lens[Math.round(i / (pts.length - 1) * 600)];
-  F.sA = sAt(2), F.sB = sAt(14), F.sC = F.L;
-  F.D = dragonBuild(M, 32, 0.8, 0.06); R.add(F.D); F.sp = 0.78;
-  // 불길 (입에서 쏟아지는 불)
-  const ft = vTex('fire', sk);
-  for (let i = 0; i < 150; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.visible = false; R.add(s); F.fl.push({ s, life: 0 }); }
-  F.scorch = new THREE.Mesh(new THREE.CircleGeometry(2.4, 32), new THREE.MeshBasicMaterial({ color: 0x0a0604, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); F.scorch.rotation.x = -Math.PI / 2; F.scorch.position.y = 0.03; R.add(F.scorch);
-  // 하늘로 올라가는 불티
-  const NE = 260, ea = new Float32Array(NE * 3); F.emb = [];
-  for (let i = 0; i < NE; i++) { const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 14; F.emb.push({ p: new V3(Math.cos(a) * r, rand(0, 14), Math.sin(a) * r), sp: rand(0.6, 2) }); }
-  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ea, 3));
-  F.embP = new THREE.Points(eg, new THREE.PointsMaterial({ map: kitDot(), color: P.part, size: 0.14, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); F.embP.frustumCulled = false; R.add(F.embP);
-  F.light = new THREE.PointLight(P.light, 0, 20, 1.3); scene.add(F.light); F.objs.push(F.light);
-  try { AU.dragonStart(pos); } catch (e) {}
-}
-function dragonTick(F, dt, k) {
-  const t = F.t, P = F.pal, D = F.D, H = D.userData.H, R = F.root;
-  let hs; if (t < 2.0) hs = lerp(Math.max(F.sp * 30, F.sA - 30), F.sA + 4, t / 2.0); else if (t < 4.2) hs = lerp(F.sA + 4, F.sB, (t - 2.0) / 2.2); else hs = lerp(F.sB, F.sC, Math.min(1, (t - 4.2) / 1.6));
-  const breath = t > 2.5 && t < 3.9;
-  dragonPose(D, F.curve, hs, F.sp, F.L, null);
-  if (breath) { const q0 = H.quaternion.clone(); H.lookAt(R.localToWorld(new V3(0, 0.3, 0))); const q1 = H.quaternion.clone(); H.quaternion.copy(q0).slerp(q1, smooth01(Math.min(1, (t - 2.5) / 0.3, (3.9 - t) / 0.3))); D.updateMatrixWorld(true); }
-  D.userData.jaw.rotation.x = breath ? 0.55 + Math.sin(t * 20) * 0.05 : (t > 0.4 && t < 0.9) || (t > 4.2 && t < 4.7) ? 0.5 : 0.08; // 으르렁 할 때도 입을 벌려요
-  // 몸이 살짝 물결치듯
-  D.userData.segs.forEach((m, i) => { m.position.y += Math.sin(t * 5 - i * 0.5) * 0.12; });
-  if (!F.roared[0] && t > 0.4) { F.roared[0] = true; try { AU.dragonRoar(H.getWorldPosition(new V3()), 1); } catch (e) {} }
-  if (!F.roared[1] && t > 2.3) { F.roared[1] = true; try { AU.dragonBreath(F.pos); } catch (e) {} }
-  // 불길: 입에서 땅으로
-  const mouth = H.localToWorld(new V3(0, -D.userData.R * 0.2, D.userData.R * 2.2)), toT = R.localToWorld(new V3(0, 0.3, 0)).sub(mouth);
-  let spawn = breath ? dt * 160 : 0;
-  for (const f of F.fl) {
-    if (f.life <= 0) { if (spawn >= 1 || (spawn > 0 && Math.random() < spawn)) { spawn -= 1; f.life = f.max = rand(0.45, 0.7); f.p = R.worldToLocal(mouth.clone()); f.v = R.worldToLocal(mouth.clone().add(toT)).sub(f.p).normalize().multiplyScalar(rand(10, 14)).add(new V3(rand(-1.5, 1.5), rand(-1, 1), rand(-1.5, 1.5))); f.s.visible = true; f.sc = rand(0.6, 1.1); } else { f.s.visible = false; continue; } }
-    f.life -= dt; const a = 1 - f.life / f.max; f.p.addScaledVector(f.v, dt);
-    if (f.p.y < 0.2) { f.p.y = 0.2; f.v.y = Math.abs(f.v.y) * 0.2 + 1.5; f.v.x *= 0.5; f.v.z *= 0.5; }
-    f.s.position.copy(f.p); f.s.scale.setScalar(f.sc * (0.5 + a * 2.6)); f.s.material.opacity = Math.max(0, Math.sin(a * Math.PI)) * 0.9; f.s.material.rotation += dt * 2;
-  }
-  if (breath) G.shake = Math.max(G.shake || 0, 0.15);
-  F.scorch.material.opacity = Math.min(0.7, Math.max(0, t - 2.7) * 0.8) * (t > SK_DUR - 0.8 ? Math.max(0, (SK_DUR - t) / 0.8) : 1);
-  F.light.position.copy(breath ? R.localToWorld(new V3(0, 1.2, 0)) : H.getWorldPosition(new V3()));
-  F.light.intensity = breath ? 4 + Math.random() * 2 : 1.2 * k;
-  const ea = F.embP.geometry.attributes.position.array; F.embP.material.opacity = k;
-  F.emb.forEach((q, i) => { q.p.y += dt * q.sp; if (q.p.y > 15) q.p.y = 0; ea[i * 3] = q.p.x + Math.sin(t + i) * 0.2; ea[i * 3 + 1] = q.p.y; ea[i * 3 + 2] = q.p.z; });
-  F.embP.geometry.attributes.position.needsUpdate = true;
-  if (t > SK_DUR - 0.5) D.visible = false;
-}
-// ---------- 자세히 보기: 작은 용 영혼이 총을 감아 돌아요 ----------
-function dragonInspectInit(p, host, sk, box) {
-  const M = getSkinMats(sk), P = skPal(sk), kn = p.mode === 'fist', c = box.getCenter(new V3()), sz = box.getSize(new V3());
-  const spirit = { body: M.body.clone(), accent: M.accent, energy: M.energy, eye: M.eye }; spirit.body.transparent = true; spirit.body.opacity = 0.92; spirit.body.emissive = new THREE.Color(P.enE); spirit.body.emissiveIntensity = 0.25;
-  const R0 = kn ? 0.0075 : 0.009, D = dragonBuild(spirit, 24, R0, 0.6); INSP.g.add(D); INSP.dg = D;
-  const rr = Math.max(sz.x, sz.y) * 0.5 + R0 * 2.5, z0 = box.max.z + 0.03, z1 = box.min.z - 0.02, pts = [];
-  for (let i = 0; i <= 40; i++) { const u = i / 40, a = u * Math.PI * 2 * (kn ? 2.2 : 1.8) + 1.2; pts.push(new V3(c.x + Math.cos(a) * rr * (kn ? 1.6 : 1), c.y + Math.sin(a) * rr * (kn ? 1.2 : 0.9) + (kn ? 0.02 : 0.01), lerp(z0, z1, u))); }
-  pts.push(new V3(c.x, c.y + 0.02, z1 - 0.06), new V3(c.x, c.y + 0.03, z1 - 0.12));
-  INSP.dCurve = new THREE.CatmullRomCurve3(pts); INSP.dL = INSP.dCurve.getLength(); INSP.dSp = R0 * 1.6;
-  INSP.dFl = []; const ft = vTex('fire', sk);
-  for (let i = 0; i < 40; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); s.renderOrder = 22; s.visible = false; INSP.g.add(s); INSP.dFl.push({ s, life: 0 }); }
-  INSP.dRoar = false; D.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
-  try { AU.dragonRoar(null, 0.35); } catch (e) {}
-}
-function dragonInspectTick(k, dt, w, p) {
-  const D = INSP.dg, R = D.userData.R, u = clamp((k - 0.06) / 0.62, 0, 1), hs = lerp(INSP.dSp * 4, INSP.dL - INSP.dSp * 0.5, smooth01(u));
-  const life = smooth01(clamp((k - 0.04) / 0.08, 0, 1)) * (1 - smooth01(clamp((k - 0.82) / 0.1, 0, 1)));
-  dragonPose(D, INSP.dCurve, hs, INSP.dSp, INSP.dL, null); D.visible = life > 0.02; const t = performance.now() / 1000; D.userData.segs.forEach((m, i) => { m.position.y += Math.sin(t * 8 - i * 0.6) * R * 0.25; });
-  const br = k > 0.66 && k < 0.84; D.userData.jaw.rotation.x = br ? 0.6 : 0.1;
-  if (br && !INSP.dRoar) { INSP.dRoar = true; try { AU.dragonBreath(null, 0.35); } catch (e) {} }
-  const H = D.userData.H, mouth = H.position.clone().add(new V3(0, 0, R * 2.2).applyQuaternion(H.quaternion)), fwd = new V3(0, 0, 1).applyQuaternion(H.quaternion);
-  let spawn = br ? dt * 90 : 0;
-  for (const f of INSP.dFl) { if (f.life <= 0) { if (spawn >= 1 || (spawn > 0 && Math.random() < spawn)) { spawn -= 1; f.life = f.max = rand(0.25, 0.4); f.p = mouth.clone(); f.v = fwd.clone().multiplyScalar(rand(0.25, 0.4)).add(new V3(rand(-0.03, 0.03), rand(-0.02, 0.03), rand(-0.03, 0.03))); f.s.visible = true; } else { f.s.visible = false; continue; } }
-    f.life -= dt; const a = 1 - f.life / f.max; f.p.addScaledVector(f.v, dt); f.s.position.copy(f.p); f.s.scale.setScalar(R * (1 + a * 4)); f.s.material.opacity = Math.sin(a * Math.PI) * 0.9; }
-}
-SKIN_EXT.dragon = { mats: dragonMats, wrap: dragonWrapGun, knife: buildDragonKnife, knifeName: '용 발톱', finisher: dragonFinisher, tick: dragonTick, inspInit: dragonInspectInit, inspTick: dragonInspectTick,
-  swing: (actor, kind, side, KP, sk) => fireSwingFx(actor, kind, side, KP, sk), bg: 'radial-gradient(ellipse at center,#5a1206 0%,#0a0202 75%)' };
 
 // ================= 시작 =================
 applyQuality();
