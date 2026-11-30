@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 135; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 136; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1898,6 +1898,53 @@ const AU = (() => {
       for (let i = 0; i < 22; i++) noise(bus, T + i * rand(0.025, 0.05), rand(0.01, 0.03), 'bandpass', rand(1200, 5000), rand(6, 12), rand(0.15, 0.35)); // 쩌저저적
       tone(bus, T, 1.2, 90, 50, 0.45); [880, 1320, 1760].forEach((f, i) => tone(bus, T + 0.6 + i * 0.1, 1.5, f, f, 0.06, 'sine'));
     },
+    woodShot(pos, local, id) { // 나무 스킨 총소리: 나무를 손바닥으로 "통!" 치는 둔탁한 소리 + 마법 같은 중저음 "우웅~"
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol;
+      const Q = { groza: 1.0, m16: 1.08, slr: 0.88, mosin: 0.8, tommy: 1.15, win94: 0.86 }[id] || 1;
+      tone(out, t, 0.1, 230 * Q, 95 * Q, v * 0.85);                                                    // 통! (나무 몸통을 치는 낮은 소리)
+      noise(out, t, 0.07, 'bandpass', 430 * Q, 3.5, v * 1.1, 0.001);                                   // 속이 빈 나무 울림
+      noise(out, t, 0.02, 'bandpass', 1500 * Q, 2, v * 0.4, 0.0005);                                   // 손바닥이 닿는 탁
+      tone(out, t + 0.002, 0.13, 340 * Q, 318 * Q, v * 0.28, 'triangle'); tone(out, t + 0.002, 0.08, 790 * Q, 770 * Q, v * 0.07, 'sine'); // 나무 울림 (목탁처럼)
+      for (const [f, a] of [[98, 0.34], [147, 0.17], [196, 0.09]]) { const fr = f * Q; tone(out, t + 0.012, 0.6, fr * 1.03, fr, v * a, 'sine'); tone(out, t + 0.012, 0.6, fr * 1.011, fr * 0.993, v * a * 0.6, 'sine'); } // 우웅~ (마법 중저음, 살짝 어긋나 일렁여요)
+      const w = longNoise(out, t + 0.01, 0.4, 'bandpass', 900, 6, v * 0.12, 0.01); if (w) { w.frequency.setValueAtTime(1900 * Q, t); w.frequency.exponentialRampToValueAtTime(380 * Q, t + 0.38); } // 스르륵 (마법 바람)
+    },
+    woodKill(n) { // 나무 처치 소리: 통! + 숲속 마법 화음
+      if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.122, Math.min(4, (n || 1) - 1));
+      noise(out, t, 0.06, 'bandpass', 450, 3, 0.55, 0.001); tone(out, t, 0.14, 210 * k, 100, 0.45);
+      const g = ctx.createGain(); g.gain.value = 1; g.connect(out); const verb = epicVerb(); if (verb) { const s2 = ctx.createGain(); s2.gain.value = 0.4; g.connect(s2); s2.connect(verb); }
+      [196, 294, 392, 587].forEach((f, i) => tone(g, t + 0.03 + i * 0.06, 1.0, f * k, f * k, 0.08, 'sine')); tone(g, t, 0.9, 98 * k, 96 * k, 0.25, 'sine');
+    },
+    woodSwing(pos, local) { // 도끼 휘두르기: 묵직한 휘익 + 나무 울림
+      if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.8 : 0.5) * s.vol;
+      const w = longNoise(out, t, 0.34, 'bandpass', 600, 1.2, v * 0.6, 0.03); if (w) { w.frequency.setValueAtTime(280, t); w.frequency.exponentialRampToValueAtTime(1300, t + 0.15); w.frequency.exponentialRampToValueAtTime(380, t + 0.32); }
+      tone(out, t + 0.04, 0.45, 110, 98, v * 0.18, 'sine'); noise(out, t + 0.02, 0.05, 'bandpass', 480, 4, v * 0.22);
+    },
+    woodCreak(bus, t, dur, vol, f0, f1) { // 나무가 삐이걱 휘는 소리 (빠르게 튀는 펄스 → 좁은 필터)
+      const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur * 0.6); o.frequency.linearRampToValueAtTime(f0 * 0.8, t + dur);
+      f.type = 'bandpass'; f.frequency.value = rand(700, 1300); f.Q.value = 7;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(f); f.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.05);
+    },
+    woodGrow(local) { // 자라나는 소리: 삐걱 + 바스락 + 작은 마법 소리
+      if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime;
+      this.woodCreak(out, t, rand(0.25, 0.45), 0.22, rand(18, 30), rand(35, 60));
+      longNoise(out, t + 0.05, 0.25, 'highpass', 3500, 0.7, 0.06, 0.05);
+      const f = rand(300, 500); tone(out, t, 0.5, f, f * 1.01, 0.05, 'sine');
+    },
+    woodStart(pos) { // 나무 마무리 모션: 땅이 우르릉 + 삐걱삐걱 자라나는 소리 + 웅장한 숲의 화음 + 잎이 쏴아
+      if (!ctx) return; const t = ctx.currentTime;
+      const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
+      const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = 0.5; bus.connect(send); send.connect(verb); }
+      longNoise(bus, t, 2.6, 'lowpass', 85, 0.8, 0.6, 0.3); tone(bus, t, 2.4, 52, 40, 0.35);                    // 땅이 우르릉
+      noise(bus, t + 0.25, 0.12, 'bandpass', 380, 3, 0.7, 0.002); tone(bus, t + 0.25, 0.25, 160, 70, 0.5);     // 쿵 (뿌리가 땅을 뚫어요)
+      for (let i = 0; i < 9; i++) this.woodCreak(bus, t + 0.35 + i * 0.28 + rand(0, 0.1), rand(0.35, 0.6), rand(0.15, 0.28), rand(15, 28), rand(30, 55)); // 삐이걱
+      for (let i = 0; i < 6; i++) noise(bus, t + 0.4 + i * 0.35, 0.05, 'bandpass', rand(300, 500), 4, 0.3);      // 뚝뚝 (가지가 뻗는 소리)
+      for (const [f, a, d] of [[98, 0.12, 0.5], [147, 0.08, 0.8], [196, 0.06, 1.1], [294, 0.045, 1.4], [392, 0.03, 1.7]]) { // 웅장한 화음이 천천히 차올라요
+        for (const dt of [1, 1.006]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * dt;
+          g.gain.setValueAtTime(0.0001, t + d); g.gain.linearRampToValueAtTime(a, t + d + 1.2); g.gain.setValueAtTime(a, t + 4.4); g.gain.linearRampToValueAtTime(0.0001, t + 5.8); o.connect(g); g.connect(bus); o.start(t + d); o.stop(t + 6); } }
+      longNoise(bus, t + 2.2, 3.4, 'highpass', 2800, 0.7, 0.16, 0.8);                                            // 쏴아 (잎이 흔들려요)
+    },
     preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
       if (!ctx) return; const t = ctx.currentTime;
@@ -1951,6 +1998,9 @@ const AU = (() => {
       } else if (b === 'ice') { // 얼음: 쨍 + 짜작 (마지막엔 쩌적 얼어붙는 소리)
         tone(out, t, 0.3, 1320, 1300, 0.08 * v, 'sine'); for (let i = 0; i < (last ? 5 : 2); i++) noise(out, t + i * 0.02, 0.012, 'bandpass', rand(2000, 5000), 10, 0.2 * v);
         if (last) tone(out, t, 0.25, 140, 70, 0.25);
+      } else if (b === 'wood') { // 나무: 통 (나무 두드리는 소리) + 우웅 (마지막엔 삐걱)
+        noise(out, t, 0.05, 'bandpass', 440, 3.5, 0.45 * v, 0.001); tone(out, t, 0.09, 230, 110, 0.35 * v); tone(out, t + 0.01, 0.35, 110, 108, 0.12 * v, 'sine');
+        if (last) this.woodCreak(out, t + 0.05, 0.3, 0.15, 22, 45);
       } else if (b === 'water') { // 물결: 퐁 + 찰랑 (마지막엔 물이 차오르는 꼴깍)
         const o = ctx.createOscillator(), g = ctx.createGain(), f = last ? 500 : rand(700, 1100); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2, t + 0.06);
         g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 * v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.1);
@@ -5802,8 +5852,8 @@ function roundBoxGeo(w, h, d, rad) { // 모서리가 둥근 상자 (손등·손�
 }
 let _legoMat = null;
 function buildVMHand(mat, opt = {}) { // 레고 손: 두툼한 C자 집게(구멍 = 이 손의 y축, 벌어진 틈은 -z 쪽) + 뒤쪽(+z)으로 손목 막대
-  if (!_legoMat) _legoMat = new THREE.MeshStandardMaterial({ color: 0xf2c418, roughness: 0.32, metalness: 0.0 });
-  mat = _legoMat; // 레고 노란색 플라스틱
+  if (!_legoMat) _legoMat = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.38, metalness: 0.0 });
+  mat = _legoMat; // 레고 검은색 플라스틱
   const g = new THREE.Group(), ri = (opt.r || 0.016) + 0.003, ro = ri + 0.017, H = 0.03, gap = 0.5;
   const sh = new THREE.Shape(); // 모양의 각도 φ → 화면에서 (x = cos φ, z = -sin φ). 틈은 φ = 90° (-z 쪽)
   const a0 = Math.PI / 2 + gap, a1 = Math.PI / 2 - gap + Math.PI * 2;
@@ -5836,7 +5886,7 @@ function buildViewmodel() {
       // 아래팔은 칼과 같이 돌지 않고, 화면 오른쪽 아래(어깨)에서 손목까지 늘 이어져요 (휘두르거나 자세히 볼 때 팔이 튀어나오지 않게)
       VM.kFore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1, 10), vmSleeve); g.add(VM.kFore);
     }
-    const k = makeKnifeModel(skinFor('knife'), iceLong()); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
+    const k = makeKnifeModel(skinFor('knife'), iceLong()); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : k.userData.axe ? 1.3 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = 0.28; hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -10342,10 +10392,11 @@ const SKIN_DEFS = {
   fire: { name: '지옥불', icon: '🔥', guns: ['m249', 'sawed', 'm24', 'ace32', 'uzi', 'knife'], price: 40, col: '#ff6a3a' },
   water: { name: '물결', icon: '💧', guns: ['m416', 'ump', 'mini14', 's686', 'deagle', 'knife'], price: 40, col: '#5ad0ff' },
   ice: { name: '빙결', icon: '❄', guns: ['akm', 'scar', 'mk14', 'vss', 'dbs', 'p90', 'knife'], price: 40, col: '#bfefff' },
+  wood: { name: '나무', icon: '🌳', guns: ['groza', 'm16', 'slr', 'mosin', 'tommy', 'win94', 'knife'], price: 40, col: '#4ff0d0' },
 };
 const SKIN_ALIAS = { r1895: 'revolver', r45: 'revolver' }; // 리볼버 스킨은 R1895·R45 둘 다
-const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버', m249: 'M249', sawed: '소드오프', m24: 'M24', ace32: 'ACE32', uzi: '마이크로 UZI', m416: 'M416', ump: 'UMP45', mini14: 'Mini14', s686: 'S686', deagle: '데저트 이글', akm: 'AKM', scar: 'SCAR-L', mk14: 'Mk14 EBR', vss: 'VSS', dbs: 'DBS', p90: 'P90' };
-function skinKnifeName(k) { return k === 'fire' ? '카타나' : '단검'; }
+const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버', m249: 'M249', sawed: '소드오프', m24: 'M24', ace32: 'ACE32', uzi: '마이크로 UZI', m416: 'M416', ump: 'UMP45', mini14: 'Mini14', s686: 'S686', deagle: '데저트 이글', akm: 'AKM', scar: 'SCAR-L', mk14: 'Mk14 EBR', vss: 'VSS', dbs: 'DBS', p90: 'P90', groza: 'Groza', m16: 'M16A4', slr: 'SLR', mosin: '모신나강', tommy: '토미건', win94: 'Win94' };
+function skinKnifeName(k) { return k === 'fire' ? '카타나' : k === 'wood' ? '도끼' : '단검'; }
 function skinFits(sk, id) { const b = skBase(sk); return !!(b && SKIN_DEFS[b] && SKIN_DEFS[b].guns.includes(SKIN_ALIAS[id] || id)); }
 function applyKnifeSkin(g, sk) { // 단검: 번개 = 남색 손잡이 + 하늘색 칼날 / 블랙홀 = 검은 손잡이 + 보라빛 수정 칼날
   sk = sk || 'bolt'; const M = getSkinMats(sk);
@@ -10443,6 +10494,7 @@ function buildIceKnife(sk, long) {
 }
 function makeKnifeModel(sk, long) { // 스킨에 맞는 단검 모델 (블랙홀이면 발리송, 지옥불이면 카타나, 빙결이면 얼음 단검)
   if (sk && skBase(sk) === 'ice') return buildIceKnife(sk, long);
+  if (sk && skBase(sk) === 'wood') return buildAxe(sk);
   if (sk && skBase(sk) === 'fire') return buildKatana(sk);
   if (sk && skBase(sk) === 'void') return buildBalisong(sk);
   const k = buildKnifeModel(); if (sk) applyKnifeSkin(k, sk); return k;
@@ -10577,6 +10629,14 @@ const SKIN_CH = {
     p: { name: '보라', ui: '#b89aff', flame: [0.7, 0.5, 1.0], hot: [0.96, 0.93, 1.0], base: 0x3a2470, baseE: 0x140a30, mid: 0x7a5ac8, midE: 0x2a1a5a, acc: 0xcdb8f8, accE: 0x5a3a9a, en: 0xf0e8ff, enE: 0xa080ff,
       c: ['255,255,255', '236,226,255', '180,150,240', '80,50,150'], sky: [0.78, 0.74, 0.88], skyBg: 0xcec4de, fog: 0xe0d8ec, hemi: 0xf0e8ff, light: 0xc8b0ff, cloud: [0.9, 0.87, 0.96], part: 0xf6f0ff, tbg: '100,70,180', block: 0xd4c4fa, blockE: 0x4a3a8a },
   },
+  wood: { // 나무: 짙은 나무껍질 + 청록빛 잎맥 (크로마: 빨강 = 은빛 나무 + 붉은 수정 · 초록)
+    '': { name: '청록', ui: '#4ff0d0', flame: [0.15, 0.95, 0.82], hot: [0.7, 1.0, 0.95], base: 0x0c0806, baseE: 0x020101, mid: 0x1c130c, midE: 0x030201, acc: 0x0f6a5e, accE: 0x0a9a86, en: 0x7ffff0, enE: 0x22e8d0,
+      c: ['230,255,250', '120,255,230', '30,175,150', '5,60,50'], sky: [0.1, 0.28, 0.26], skyBg: 0x173a34, fog: 0x21463e, hemi: 0x9fffe8, light: 0x40ffd8, cloud: [0.45, 0.65, 0.6], part: 0x9fffe8, tbg: '15,110,95', leafE: 0x0a5a50 },
+    r: { name: '빨강', ui: '#ff5a5a', flame: [1.0, 0.16, 0.12], hot: [1.0, 0.8, 0.75], base: 0x5a5a62, baseE: 0x0a0a0c, mid: 0x8a8a92, midE: 0x141416, acc: 0x8a0a12, accE: 0xc0101a, en: 0xff5a50, enE: 0xff1a10,
+      c: ['255,235,230', '255,110,100', '190,25,30', '70,0,8'], sky: [0.3, 0.07, 0.07], skyBg: 0x2c0c0c, fog: 0x3c1414, hemi: 0xffb4a8, light: 0xff3a30, cloud: [0.6, 0.35, 0.35], part: 0xffa8a0, tbg: '140,15,20', leafE: 0x5a0408 },
+    g: { name: '초록', ui: '#8aff5a', flame: [0.35, 1.0, 0.2], hot: [0.85, 1.0, 0.7], base: 0x0e0a06, baseE: 0x020101, mid: 0x1e150c, midE: 0x030201, acc: 0x1e6a14, accE: 0x2aa020, en: 0xb0ff7a, enE: 0x48e020,
+      c: ['240,255,225', '160,255,110', '50,170,25', '10,60,5'], sky: [0.14, 0.3, 0.1], skyBg: 0x1c3612, fog: 0x2a481c, hemi: 0xc8ffa0, light: 0x7aff40, cloud: [0.5, 0.7, 0.42], part: 0xd8ffb0, tbg: '40,110,20', leafE: 0x1a4a08 },
+  },
 };
 const CHROMA_PRICE = 5; // 크로마 하나 5포인트 (기본 색은 공짜)
 function chromaOwned(s, key, c) { return !c || s.chOwn.includes(key + '|' + c); }
@@ -10656,6 +10716,7 @@ const SKMC = {};
 function getSkinMats(sk) {
   if (SKMC[sk]) return SKMC[sk];
   const b = skBase(sk), P = skPal(sk);
+  if (b === 'wood') return (SKMC[sk] = woodMats(sk));
   if (b === 'ice') { // 빙결 재질: 각진 면, 매끈하게 반짝이는 얼음
     const M = {
       base: new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.12, metalness: 0.4, emissive: P.baseE, emissiveIntensity: 0.6, flatShading: true }),
@@ -10724,6 +10785,7 @@ function applySkin(info, sk) {
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(_gm); gp[i * 3] = v.x; gp[i * 3 + 1] = v.y; gp[i * 3 + 2] = v.z; }
     o.geometry.setAttribute('gpos', new THREE.BufferAttribute(gp, 3));
   });
+  if (skBase(sk) === 'wood') woodWrapGun(g, sk);
   info.skin = sk;
 }
 
@@ -10767,6 +10829,7 @@ function knifeSwingFx(actor, kind, side) {
   if (skBase(ksk) === 'fire') return fireSwingFx(actor, kind, side, KP, ksk);
   if (skBase(ksk) === 'water') return fireSwingFx(actor, kind, side, KP, ksk, true);
   if (skBase(ksk) === 'ice') return fireSwingFx(actor, kind, side, KP, ksk, 'ice');
+  if (skBase(ksk) === 'wood') return fireSwingFx(actor, kind, side, KP, ksk, 'wood');
   const fp = actor === PLAYER && !CAM.tpp;
   const parent = fp ? VM.root : scene; if (!parent) return;
   const pts = [];
@@ -10788,7 +10851,7 @@ function fireSwingFx(actor, kind, side, KP, sk, water) {
   const pts = [];
   if (kind === 'stab') { for (let i = 0; i <= 10; i++) pts.push(new V3(lerp(0.16, 0.02, i / 10), lerp(-0.13, -0.03, i / 10), lerp(-0.5, -1.25, i / 10))); }
   else { const d = side ? 1 : -1; for (let i = 0; i <= 16; i++) { const k = i / 16, a = lerp(d > 0 ? 0.75 : -0.95, d > 0 ? -0.95 : 0.75, k); pts.push(new V3(Math.sin(a) * 0.62, -0.05 - Math.cos(a * 1.1) * 0.07 - k * 0.15 * d, -0.62 - Math.cos(a) * 0.18)); } }
-  const g = new THREE.Group(), bits = [], tex = water === 'ice' ? vTex('snow', sk) : water ? vTex('drop', sk) : fireTex(sk);
+  const g = new THREE.Group(), bits = [], tex = water === 'wood' ? vTex('leaf', sk) : water === 'ice' ? vTex('snow', sk) : water ? vTex('drop', sk) : fireTex(sk);
   for (let i = 0; i < pts.length * 3; i++) {
     const p0 = pts[Math.floor(i / 3)], m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
     m.position.copy(p0).add(new V3(rand(-0.02, 0.02), rand(-0.02, 0.02), rand(-0.02, 0.02))); const sc = rand(0.06, 0.13); m.scale.setScalar(sc);
@@ -10871,13 +10934,13 @@ function knifeSwingTick(dt) {
     }
   }
 }
-function skinShotSnd(sk, pos, local, id) { const b = skBase(sk); if (b === 'ice') return AU.iceShot(pos, local, id); if (b === 'water') return AU.waterShot(pos, local, id); if (b === 'void') AU.voidShot(pos, local, id); else if (b === 'fire') AU.fireShot(pos, local, id); else AU.boltShot(pos, local, id); }
-function skinSwingSnd(sk, pos, local) { const b = skBase(sk); if (b === 'ice') return AU.iceSwing(pos, local); if (b === 'water') return AU.waterSwing(pos, local); if (b === 'void') AU.voidSwing(pos, local); else if (b === 'fire') AU.fireSwing(pos, local); else AU.knifeZap(pos, local); }
+function skinShotSnd(sk, pos, local, id) { const b = skBase(sk); if (b === 'wood') return AU.woodShot(pos, local, id); if (b === 'ice') return AU.iceShot(pos, local, id); if (b === 'water') return AU.waterShot(pos, local, id); if (b === 'void') AU.voidShot(pos, local, id); else if (b === 'fire') AU.fireShot(pos, local, id); else AU.boltShot(pos, local, id); }
+function skinSwingSnd(sk, pos, local) { const b = skBase(sk); if (b === 'wood') return AU.woodSwing(pos, local); if (b === 'ice') return AU.iceSwing(pos, local); if (b === 'water') return AU.waterSwing(pos, local); if (b === 'void') AU.voidSwing(pos, local); else if (b === 'fire') AU.fireSwing(pos, local); else AU.knifeZap(pos, local); }
 function skinOnKill(killer, victim, info, roundEnd) {
   if (!info || !info.sk || !killer || killer === victim) return;
   const B = skBase(info.sk);
-  if (killer === PLAYER) (B === 'void' ? AU.voidKill : B === 'fire' ? AU.fireKill : B === 'water' ? AU.waterKill : B === 'ice' ? AU.iceKill : AU.boltKill)(++SKFX.roundKills);
-  if (roundEnd) (B === 'void' ? voidFinisher : B === 'fire' ? fireFinisher : B === 'water' ? waterFinisher : B === 'ice' ? iceFinisher : boltFinisher)(victim.pos.clone(), info.sk, victim);
+  if (killer === PLAYER) (B === 'void' ? AU.voidKill : B === 'fire' ? AU.fireKill : B === 'water' ? AU.waterKill : B === 'ice' ? AU.iceKill : B === 'wood' ? AU.woodKill : AU.boltKill)(++SKFX.roundKills);
+  if (roundEnd) (B === 'void' ? voidFinisher : B === 'fire' ? fireFinisher : B === 'water' ? waterFinisher : B === 'ice' ? iceFinisher : B === 'wood' ? woodFinisher : boltFinisher)(victim.pos.clone(), info.sk, victim);
 }
 function boltFinisher(pos, sk) {
   skinFxClear();
@@ -10949,7 +11012,7 @@ const _skA = new THREE.Color(), _skB = new THREE.Color();
 const SKY_DARK0 = new THREE.Vector3(0.07, 0.08, 0.11);
 function skinSky(F, k) {
   const o = F.orig, V = F.type === 'void';
-  if (F.type === 'fire' || F.type === 'water' || F.type === 'ice') { // 지옥(붉은 하늘) / 물속(푸른 하늘): 하늘·구름·빛 색이 바뀌어요
+  if (F.type === 'fire' || F.type === 'water' || F.type === 'ice' || F.type === 'wood') { // 지옥(붉은 하늘) / 물속(푸른 하늘): 하늘·구름·빛 색이 바뀌어요
     const P = F.pal;
     scene.background.copy(_skA.setHex(o.bg).lerp(_skB.setHex(P.skyBg), k));
     scene.fog.color.copy(_skA.setHex(o.fog).lerp(_skB.setHex(P.fog), k));
@@ -10959,7 +11022,7 @@ function skinSky(F, k) {
       SKYDOME.cmat.color.setRGB(lerp(1, P.cloud[0], k), lerp(1, P.cloud[1], k), lerp(1, P.cloud[2], k)); SKYDOME.cmat.opacity = 0.55 + k * 0.35;
       if (k <= 0) SKYDOME.mat.uniforms.darkCol.value.copy(SKY_DARK0);
     }
-    const ic = F.type === 'ice'; hemi.intensity = lerp(o.hemi, o.hemi * (ic ? 1.0 : 0.6), k); sun.intensity = lerp(o.sun, o.sun * (ic ? 0.45 : 0.25), k); amb.intensity = lerp(o.amb, o.amb * (ic ? 1.1 : 0.7), k);
+    const ic = F.type === 'ice', wd = F.type === 'wood'; hemi.intensity = lerp(o.hemi, o.hemi * (ic ? 1.0 : wd ? 0.75 : 0.6), k); sun.intensity = lerp(o.sun, o.sun * (ic ? 0.45 : wd ? 0.4 : 0.25), k); amb.intensity = lerp(o.amb, o.amb * (ic ? 1.1 : wd ? 0.85 : 0.7), k);
     hemi.color.copy(_skA.setHex(o.hemiC).lerp(_skB.setHex(P.hemi), k));
     return;
   }
@@ -11179,11 +11242,17 @@ function fireTick(F, dt, k) {
 // ---------- 블랙홀 마무리 모션: 상대 위에 블랙홀이 생겨 점점 커지고, 하늘이 우주(별·보라 성운)로 바뀌어요 ----------
 const VTEX = {};
 function vTex(name, sk) {
-  const P = skPal(sk && ['void', 'fire', 'water', 'ice'].includes(skBase(sk)) ? sk : 'void'), C = P.c, key = name + ':' + (sk ? skBase(sk) + skCh(sk) : '');
+  const P = skPal(sk && ['void', 'fire', 'water', 'ice', 'wood'].includes(skBase(sk)) ? sk : 'void'), C = P.c, key = name + ':' + (sk ? skBase(sk) + skCh(sk) : '');
   if (VTEX[key]) return VTEX[key];
   const c = document.createElement('canvas'), S = c.width = c.height = name === 'neb' ? 512 : 256, x = c.getContext('2d'), h = S / 2;
   if (name === 'snow') { const g = x.createRadialGradient(h, h, 0, h, h, h); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, `rgba(${C[1]},0.8)`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); }
-  else if (name === 'drop') { // 물방울: 가장자리는 진하고 안은 맑게, 왼쪽 위에 반짝이는 빛
+  else if (name === 'leaf') { // 잎사귀: 끝이 뾰족한 잎 + 가운데 잎맥
+    x.translate(h, h); x.rotate(-0.6); const g = x.createLinearGradient(0, -h * 0.9, 0, h * 0.9); g.addColorStop(0, `rgba(${C[1]},1)`); g.addColorStop(0.6, `rgba(${C[2]},1)`); g.addColorStop(1, `rgba(${C[3]},1)`);
+    x.fillStyle = g; x.beginPath(); x.moveTo(0, -h * 0.92); x.bezierCurveTo(h * 0.62, -h * 0.35, h * 0.5, h * 0.55, 0, h * 0.8); x.bezierCurveTo(-h * 0.5, h * 0.55, -h * 0.62, -h * 0.35, 0, -h * 0.92); x.fill();
+    x.strokeStyle = `rgba(${C[0]},0.9)`; x.lineWidth = S * 0.018; x.beginPath(); x.moveTo(0, -h * 0.8); x.lineTo(0, h * 0.92); x.stroke();
+    x.lineWidth = S * 0.008; for (let i = 0; i < 4; i++) { const y = -h * 0.45 + i * h * 0.28; x.beginPath(); x.moveTo(0, y + h * 0.12); x.lineTo(h * 0.3, y); x.moveTo(0, y + h * 0.12); x.lineTo(-h * 0.3, y); x.stroke(); }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+  } else if (name === 'drop') { // 물방울: 가장자리는 진하고 안은 맑게, 왼쪽 위에 반짝이는 빛
     const g = x.createRadialGradient(h, h, h * 0.2, h, h, h * 0.95); g.addColorStop(0, `rgba(${C[1]},0.35)`); g.addColorStop(0.75, `rgba(${C[2]},0.75)`); g.addColorStop(0.92, `rgba(${C[3]},0.9)`); g.addColorStop(1, `rgba(${C[3]},0)`);
     x.fillStyle = g; x.beginPath(); x.arc(h, h, h * 0.95, 0, 6.283); x.fill();
     const hl = x.createRadialGradient(h * 0.65, h * 0.6, 0, h * 0.65, h * 0.6, h * 0.35); hl.addColorStop(0, 'rgba(255,255,255,0.95)'); hl.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = hl; x.fillRect(0, 0, S, S);
@@ -11266,7 +11335,7 @@ function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래�
 }
 // ---------- 자세히 보기(Y) 스킨 효과: 번개 = 총 전체에 번개가 파지지직 / 블랙홀 = 총 옆에 작은 블랙홀이 생겨 빛을 빨아들여요 ----------
 const INSP = { g: null, sk: null, host: null, zapT: 0 };
-function inspectFxClear() { ICE_FROST.value = 0; if (INSP.host && INSP.host.visible === false) INSP.host.visible = true; if (INSP.ext && !INSP.toggled && INSP.knife) { const L = iceLong(); INSP.ext.visible = L; INSP.ext.scale.set(1, 1, L ? 1 : 0.001); } INSP.ext = null; INSP.knife = false; if (INSP.wMats) { for (const M of INSP.wMats) M.opacity = 1; INSP.wMats = null; } if (INSP.scopes) { for (const o of INSP.scopes) o.visible = true; INSP.scopes = null; } if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) !== 'bolt' && INSP.e0 !== undefined) INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
+function inspectFxClear() { ICE_FROST.value = 0; WOOD_GROW.value = 0; if (INSP.host && INSP.host.visible === false) INSP.host.visible = true; if (INSP.ext && !INSP.toggled && INSP.knife) { const L = iceLong(); INSP.ext.visible = L; INSP.ext.scale.set(1, 1, L ? 1 : 0.001); } INSP.ext = null; INSP.knife = false; if (INSP.wMats) { for (const M of INSP.wMats) M.opacity = 1; INSP.wMats = null; } if (INSP.scopes) { for (const o of INSP.scopes) o.visible = true; INSP.scopes = null; } if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2.traverse(c => { if (c.geometry && !c.isSprite && !c.geometry.userData.keep) c.geometry.dispose(); }); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) !== 'bolt' && INSP.e0 !== undefined) INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
 function inspectSkinOf(p) { return p.mode === 'fist' ? skinFor('knife') : p.mode === 'gun' && p.w ? p.w.sk : null; }
 function inspectFxTick(dt) {
   const p = PLAYER, on = p && p.inspectT > 0 && !p.dead && !CAM.tpp, sk = on ? inspectSkinOf(p) : null;
@@ -11290,6 +11359,7 @@ function inspectFxTick(dt) {
       INSP.arcs = [];
       for (let a = 0; a < 26; a++) { const segs = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 1), a % 4 === 0 ? (SM.core || SKM.core) : a % 2 ? (SM.glow || SKM.glow) : (SM.arc || SKM.arc)); m.frustumCulled = false; m.renderOrder = 6; g.add(m); segs.push(m); } INSP.arcs.push(segs); }
       INSP.light = new THREE.PointLight(INSP.P.glow, 0, 0.8); g.add(INSP.light);
+    } else if (skBase(sk) === 'wood') { woodInspectInit(p, host, sk);
     } else if (skBase(sk) === 'ice') { // 빙결: 총이 점점 얼어 얼음 가시가 돋다가 → 산산조각 → 다시 원래대로 (단검은 칼날이 얼며 길어지거나, 녹아서 짧아져요)
       const g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2; INSP.spikes = []; INSP.shards = []; INSP.broke = false; INSP.crT = 0;
       INSP.knife = p.mode === 'fist'; INSP.ext = INSP.knife && VM.knifeModel && VM.knifeModel.userData.iceExt;
@@ -11348,6 +11418,7 @@ function inspectFxTick(dt) {
     }
     INSP.light.intensity = w * rand(0.6, 2.2); INSP.light.position.copy(box.getCenter(new V3()));
     if ((INSP.zapT -= dt) <= 0 && w > 0.3) { INSP.zapT = rand(0.07, 0.18); try { AU.knifeZap(null, true); } catch (e) {} } // 파지지직
+  } else if (skBase(sk) === 'wood') { woodInspectTick(k, dt);
   } else if (skBase(sk) === 'ice') {
     if (INSP.knife) { // 단검: 0.2~0.75 동안 칼날이 얼며 자라거나(쩌적) 녹으며 줄어요
       const e = INSP.ext; ICE_FROST.value = Math.sin(clamp((k - 0.15) / 0.7, 0, 1) * Math.PI) * 0.8;
@@ -11418,6 +11489,12 @@ function skinTick(dt) {
   const F = SKFX.fin; if (!F) return;
   if (G.state === 'pre' || G.state === 'menu' || G.state === 'range') { skinFxClear(); return; } // 다음 라운드엔 절대 남지 않게
   dt = Math.min(dt, 0.05); F.t += dt;
+  if (F.type === 'wood') { // 하늘은 1초에 걸쳐 깊은 숲처럼, 5.2초부터 돌아와요
+    const k = F.t < 1.0 ? smooth01(F.t / 1.0) : F.t > 5.2 ? smooth01(Math.max(0, SK_DUR - F.t) / 1.0) : 1;
+    skinSky(F, k); woodTick(F, dt, k);
+    if (F.t >= SK_DUR) skinFxClear();
+    return;
+  }
   if (F.type === 'ice') { // 하늘은 1초에 걸쳐 하얀 겨울로, 5.2초부터 돌아와요
     const k = F.t < 1.0 ? smooth01(F.t / 1.0) : F.t > 5.2 ? smooth01(Math.max(0, SK_DUR - F.t) / 1.0) : 1;
     skinSky(F, k); iceTick(F, dt, k);
@@ -11496,7 +11573,7 @@ function skinPreview() {
   const [skb, gn] = SKSHOP.sel.split(':'), id = gn === 'revolver' ? 'r1895' : gn, cs = skinData().chroma || {}, pc = SKSHOP.prevCh && SKSHOP.prevCh.key === SKSHOP.sel ? SKSHOP.prevCh.c : cs[SKSHOP.sel], sk = pc && SKIN_CH[skb][pc] ? skb + '-' + pc : skb; // (산 적 없는 크로마도 미리 보기)
   const info = gn === 'knife' ? { group: makeKnifeModel(sk) } : buildGunModel(id, fullAttachments(id));
   if (gn !== 'knife') applySkin(info, sk);
-  $('sk-prev').style.background = skb === 'ice' ? 'radial-gradient(ellipse at center,#9ed6ee 0%,#1a3444 72%)' : skb === 'water' ? 'radial-gradient(ellipse at center,#1f6fb0 0%,#04182c 72%)' : skb === 'fire' ? 'radial-gradient(ellipse at center,#5a1006 0%,#0a0202 72%)' : skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
+  $('sk-prev').style.background = skb === 'wood' ? 'radial-gradient(ellipse at center,#1d5a50 0%,#04120f 72%)' : skb === 'ice' ? 'radial-gradient(ellipse at center,#9ed6ee 0%,#1a3444 72%)' : skb === 'water' ? 'radial-gradient(ellipse at center,#1f6fb0 0%,#04182c 72%)' : skb === 'fire' ? 'radial-gradient(ellipse at center,#5a1006 0%,#0a0202 72%)' : skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
   const piv = new THREE.Group(), g = info.group; piv.add(g);
   const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new V3()), L = box.getSize(new V3()).length();
   g.position.sub(c); piv.rotation.y = Math.PI / 2;
@@ -11508,7 +11585,7 @@ function renderSkinShop() {
   $('sk-pts').textContent = s.pts;
   $('sk-title').textContent = locker ? '🎒 스킨 장착' : '✦ 스킨 상점';
   $('sk-hint').innerHTML = locker ? '산 스킨을 끼우거나 빼요. 한 총에는 스킨 하나만 낄 수 있어요 (단검처럼 둘 다 있으면 고른 걸로 바뀌어요). 게임 중에 바꾸면 다음 라운드부터 바뀌어요.'
-    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 보유 <b style="color:#8ff3ff">${s.pts}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션이 나와요. (⚡ 번개 / ◉ 블랙홀 / 🔥 지옥불 / 💧 물결: 장대비와 물방울 구슬 / ❄ 빙결: 눈 내리는 겨울, 얼린 상대를 쏘면 산산조각)`;
+    : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 보유 <b style="color:#8ff3ff">${s.pts}P</b><br>총 모양 · 총소리 · 처치 소리 · 킬로그가 바뀌고, 라운드를 끝내는 처치를 하면 마무리 모션이 나와요. (⚡ 번개 / ◉ 블랙홀 / 🔥 지옥불 / 💧 물결: 장대비와 물방울 구슬 / ❄ 빙결: 눈 내리는 겨울, 얼린 상대를 쏘면 산산조각 / 🌳 나무: 쓰러진 자리에서 커다란 나무가 자라요, 칼은 도끼)`;
   $('sk-switch').textContent = locker ? '✦ 스킨 상점으로' : '🎒 스킨 장착으로';
   const keys = locker ? skinKeys().filter(k => s.own.includes(k)) : skinKeys();
   $('sk-prev').style.display = keys.length ? '' : 'none';
@@ -11607,6 +11684,216 @@ async function skinGiftCheck() {
 }
 { const _cl = window.cloudLogin; window.cloudLogin = function (a) { _cl(a); setTimeout(skinGiftCheck, 0); }; }
 setInterval(() => { if (CLOUD.on) skinGiftCheck(); }, 3000); // 로그인 순서가 어긋나도 (메일 정보가 늦게 와도) 다시 확인해요
+
+// ================= 나무 스킨 =================
+// 총: 나무줄기가 엉켜 감싸고 그 사이로 빛나는 잎맥 같은 줄이 흘러요 / 단검 = 도끼
+// 마무리: 쓰러진 자리에서 커다란 나무가 자라나요 / 자세히 보기(Y): 총에서 줄기가 자라 화면을 덮었다가 다시 들어가요
+const WOOD_GROW = { value: 0 };
+function woodFlowMat(m, amt, c1, c2, bark) {
+  const C1 = new THREE.Vector3(...(c1 || [0.2, 0.95, 0.85])), C2 = new THREE.Vector3(...(c2 || [0.75, 1, 0.95]));
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = SK_FLOW.uT; sh.uniforms.uAmt = { value: amt }; sh.uniforms.uC1 = { value: C1 }; sh.uniforms.uC2 = { value: C2 }; sh.uniforms.uGrow = WOOD_GROW;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gpos;\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = gpos;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; uniform float uAmt; uniform float uGrow; uniform vec3 uC1; uniform vec3 uC2; varying vec3 vG;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${bark ? `float grn = 0.5 + 0.5 * sin(vG.y * 170.0 + vG.x * 130.0 + sin(vG.z * 34.0) * 3.0 + sin(vG.z * 90.0 + vG.y * 40.0) * 0.8);
+        diffuseColor.rgb *= 0.7 + 0.45 * grn;` : ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float vn = abs(sin(vG.z * 17.0 + sin(vG.y * 48.0 + vG.x * 37.0) * 2.2 + sin(vG.z * 5.0) * 1.5));
+        float vein = smoothstep(0.07, 0.0, vn);
+        float pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(vG.z * 7.0 - uT * 1.8 + vG.y * 9.0), 4.0);
+        vec3 cell = floor(vG * 150.0 + vec3(0.0, -uT * 0.6, 0.0)); float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float spore = step(0.992, h) * (0.5 + 0.5 * sin(uT * 3.0 + h * 40.0));
+        totalEmissiveRadiance += (uC1 * vein * pulse * 1.3 + uC2 * vein * pow(pulse, 6.0) * 0.35 ) * uAmt * (1.0 + uGrow * 1.5);`);
+  };
+  m.customProgramCacheKey = () => 'skwood' + amt + (bark ? 'b' : '');
+  return m;
+}
+function woodMats(sk) {
+  const P = skPal(sk);
+  const M = {
+    base: new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.85, metalness: 0.05, emissive: P.baseE, emissiveIntensity: 0.6 }),   // 짙은 나무껍질
+    mid: new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.8, metalness: 0.05, emissive: P.midE, emissiveIntensity: 0.6 }),       // 밝은 나무껍질 (감긴 줄기)
+    accent: new THREE.MeshStandardMaterial({ color: P.acc, roughness: 0.18, metalness: 0.35, emissive: P.accE, emissiveIntensity: 0.6, flatShading: true }), // 빛나는 수정
+    energy: new THREE.MeshStandardMaterial({ color: P.en, roughness: 0.2, metalness: 0.1, emissive: P.enE, emissiveIntensity: 1.1 }),     // 빛나는 잎맥
+  };
+  woodFlowMat(M.base, 0.9, P.flame, P.hot, true); woodFlowMat(M.mid, 0.6, P.flame, P.hot, true); woodFlowMat(M.accent, 0.5, P.flame, P.hot, false);
+  M.leaf = new THREE.MeshStandardMaterial({ map: vTex('leaf', sk), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.7, emissive: P.leafE, emissiveIntensity: 0.5 });
+  return M;
+}
+function woodG(geo, sc = 1) { const pa = geo.attributes.position, gp = new Float32Array(pa.count * 3); for (let i = 0; i < pa.count * 3; i++) gp[i] = pa.array[i] * sc; geo.setAttribute('gpos', new THREE.BufferAttribute(gp, 3)); return geo; }
+// 끝으로 갈수록 가늘어지는 관 (나무줄기). 자라는 모습은 setDrawRange 로 (마디 하나 = rad * 6)
+function woodTaper(curve, segs, r0, r1, rad) {
+  const geo = new THREE.TubeGeometry(curve, segs, 1, rad, false), pa = geo.attributes.position, c = new V3(), v = new V3();
+  for (let i = 0; i <= segs; i++) { curve.getPointAt(i / segs, c); const r = lerp(r0, r1, i / segs); for (let j = 0; j <= rad; j++) { const n = i * (rad + 1) + j; v.fromBufferAttribute(pa, n).sub(c).multiplyScalar(r).add(c); pa.setXYZ(n, v.x, v.y, v.z); } }
+  geo.userData.segs = segs; geo.userData.rad = rad;
+  return geo;
+}
+function woodGrowTo(geo, u) { geo.setDrawRange(0, Math.ceil(geo.userData.segs * clamp(u, 0, 1)) * geo.userData.rad * 6); }
+const WOOD_LEAF_GEO = new THREE.PlaneGeometry(1, 1); WOOD_LEAF_GEO.userData.keep = true; woodG(WOOD_LEAF_GEO);
+function curlPts(p0, out, ax, R, turns = 1.3) { // 끝이 돌돌 말린 덩굴손
+  const c = p0.clone().addScaledVector(out, R), pts = [];
+  for (let i = 0; i <= 10; i++) { const th = i / 10 * Math.PI * 2 * turns, r = R * (1 - i / 10 * 0.7); pts.push(c.clone().addScaledVector(out, -Math.cos(th) * r).addScaledVector(ax, Math.sin(th) * r)); }
+  return pts;
+}
+// ---------- 총: 나무줄기가 엉켜 감싸요 ----------
+function woodWrapGun(g, sk) {
+  const M = getSkinMats(sk), P = [];
+  g.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes.gpos && !o.userData.wv) { const a = o.geometry.attributes.gpos.array, st = 3 * Math.max(1, Math.floor(a.length / 3 / 150)); for (let i = 0; i < a.length; i += st) P.push(a[i], a[i + 1], a[i + 2]); } });
+  if (P.length < 30) return;
+  let z0 = 1e9, z1 = -1e9; for (let i = 2; i < P.length; i += 3) { z0 = Math.min(z0, P[i]); z1 = Math.max(z1, P[i]); }
+  const NB = 26, L = Math.max(0.05, z1 - z0), B = []; for (let b = 0; b < NB; b++) B.push({ x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, n: 0 });
+  for (let i = 0; i < P.length; i += 3) { const b = B[clamp(Math.floor((P[i + 2] - z0) / L * NB), 0, NB - 1)]; b.x0 = Math.min(b.x0, P[i]); b.x1 = Math.max(b.x1, P[i]); b.y0 = Math.min(b.y0, P[i + 1]); b.y1 = Math.max(b.y1, P[i + 1]); b.n++; }
+  for (let b = 0; b < NB; b++) if (!B[b].n) { const o = B[b - 1] && B[b - 1].n ? B[b - 1] : B.slice(b).find(q => q.n) || B[0]; Object.assign(B[b], { x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, n: 1 }); }
+  const S = B.map((b, i) => { const n = [B[i - 1] || b, b, B[i + 1] || b]; return { cx: n.reduce((s, q) => s + (q.x0 + q.x1) / 2, 0) / 3, cy: n.reduce((s, q) => s + (q.y0 + q.y1) / 2, 0) / 3, hx: Math.max(...n.map(q => (q.x1 - q.x0) / 2)) + 0.003, hy: Math.max(...n.map(q => (q.y1 - q.y0) / 2)) + 0.003 }; });
+  const at = (z, a) => { const f = clamp((z - z0) / L * NB - 0.5, 0, NB - 1.001), i = Math.floor(f), u = f - i, A = S[i], Bq = S[Math.min(NB - 1, i + 1)];
+    const cx = lerp(A.cx, Bq.cx, u), cy = lerp(A.cy, Bq.cy, u), hx = lerp(A.hx, Bq.hx, u), hy = lerp(A.hy, Bq.hy, u);
+    return new V3(cx + Math.cos(a) * hx, cy + Math.sin(a) * Math.min(hy, hx * 3 + 0.02), z); };
+  const add = (geo, mat) => { woodG(geo); const m = new THREE.Mesh(geo, mat); m.userData.wv = true; m.castShadow = true; g.add(m); return m; };
+  const vines = [];
+  for (let v = 0; v < 6; v++) { // 감긴 줄기
+    const za = lerp(z1 - 0.01, z0 + L * 0.5, v < 3 ? 0 : Math.random() * 0.5), zb = lerp(z0 + 0.01, z0 + L * 0.5, v < 3 ? 0 : Math.random() * 0.6) , tw = rand(1.2, 2.6) * (v % 2 ? 1 : -1), ph = v * 1.05 + rand(0, 0.4), pts = [];
+    for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(at(lerp(za, zb, t), ph + tw * Math.PI * 2 * t + Math.sin(t * 11 + v) * 0.25)); }
+    const cv = new THREE.CatmullRomCurve3(pts); vines.push(cv);
+    add(woodTaper(cv, 90, rand(0.0042, 0.0058), 0.0026, 6), v % 3 === 2 ? M.base : M.mid);
+  }
+  for (let v = 0; v < 3; v++) { // 빛나는 가는 줄기
+    const pts = [], ph = rand(0, 6.28), tw = rand(1.5, 3) * (v % 2 ? -1 : 1);
+    for (let i = 0; i <= 40; i++) { const t = i / 40; const p = at(lerp(z1 - 0.02, z0 + 0.02, t), ph + tw * Math.PI * 2 * t); pts.push(p); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, 0.0017, 4, false), M.energy);
+  }
+  // 총구 쪽·개머리판 쪽 끝에서 돌돌 말린 덩굴손이 뻗어 나와요
+  for (let i = 0; i < 5; i++) {
+    const front = i < 3, z = front ? z0 + L * 0.02 : z1 - L * 0.03, a = rand(0, 6.28), p0 = at(z, a), out = new V3(Math.cos(a), Math.sin(a) * 0.8, 0).normalize();
+    const pts = [p0.clone().addScaledVector(new V3(0, 0, front ? 1 : -1), 0.02), p0, ...curlPts(p0.clone().addScaledVector(new V3(0, 0, front ? -1 : 1), 0.012), out, new V3(0, 0, front ? -1 : 1), rand(0.012, 0.02))];
+    add(woodTaper(new THREE.CatmullRomCurve3(pts), 40, 0.004, 0.0012, 5), M.mid);
+  }
+  // 줄기 사이에 박힌 빛나는 수정 + 작은 잎
+  for (let i = 0; i < 5; i++) { const cv = vines[i % vines.length], p = cv.getPointAt(rand(0.1, 0.9)), m = add(new THREE.OctahedronGeometry(1, 0), M.accent); m.position.copy(p); m.scale.set(0.005, rand(0.01, 0.016), 0.005); m.rotation.set(rand(-0.6, 0.6), rand(0, 6), rand(-0.6, 0.6)); woodG(m.geometry); }
+  for (let i = 0; i < 7; i++) { const cv = vines[i % vines.length], u = rand(0.05, 0.95), p = cv.getPointAt(u), m = new THREE.Mesh(WOOD_LEAF_GEO, M.leaf); m.userData.wv = true; m.position.copy(p); m.scale.setScalar(rand(0.018, 0.028)); m.rotation.set(rand(-1.4, 1.4), rand(0, 6.28), rand(-1, 1)); g.add(m); }
+}
+// ---------- 도끼 ----------
+function buildAxe(sk) {
+  const M = getSkinMats(sk), g = new THREE.Group();
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(woodG(geo, 2), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const HZ = -0.235;                                                                                         // 도끼머리 위치 (앞이 -z)
+  add(woodTaper(new THREE.CatmullRomCurve3([new V3(0, -0.004, 0.13), new V3(0.003, 0, 0.05), new V3(-0.003, 0.002, -0.06), new V3(0, 0.004, -0.16), new V3(0, 0.002, HZ - 0.03)]), 40, 0.0135, 0.0105, 8), M.base); // 자루 (살짝 휜 나무)
+  for (let v = 0; v < 2; v++) { const pts = []; for (let i = 0; i <= 30; i++) { const t = i / 30, a = v * Math.PI + t * Math.PI * 2 * 3.2, z = lerp(0.11, HZ + 0.01, t); pts.push(new V3(Math.cos(a) * 0.0145, Math.sin(a) * 0.0145 + 0.001, z)); }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, v ? 0.0018 : 0.0038, 5, false), v ? M.energy : M.mid); } // 자루를 감은 줄기 + 빛나는 줄
+  add(new THREE.SphereGeometry(0.019, 10, 8), M.mid, 0, -0.004, 0.135).scale.set(1, 0.9, 1.2);                       // 자루 끝 옹이
+  const sock = add(new THREE.CylinderGeometry(0.022, 0.024, 0.06, 8), M.mid, 0, 0.004, HZ); sock.geometry.rotateX(0); // 머리를 묶은 나무 뭉치
+  // 날: 초승달처럼 넓게 휜 수정 날 (위쪽으로)
+  const s = new THREE.Shape(); s.moveTo(-0.026, 0.02); s.quadraticCurveTo(-0.03, 0.075, -0.085, 0.14); s.quadraticCurveTo(-0.01, 0.185, 0.085, 0.13); s.quadraticCurveTo(0.03, 0.07, 0.026, 0.02); s.closePath();
+  const bg = new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 14 }); bg.translate(0, 0, -0.004); bg.rotateY(Math.PI / 2);
+  add(bg, M.accent, 0, 0, HZ);
+  const edge = new THREE.QuadraticBezierCurve3(new V3(0, 0.14, HZ + 0.085), new V3(0, 0.185, HZ + 0.01), new V3(0, 0.13, HZ - 0.085));
+  add(new THREE.TubeGeometry(edge, 24, 0.0032, 5, false), M.energy);                                                  // 빛나는 날 끝
+  const spike = add(new THREE.ConeGeometry(0.012, 0.055, 5), M.accent, 0, -0.045, HZ); spike.rotation.x = Math.PI; // 아래쪽 뾰족한 수정
+  for (let i = 0; i < 3; i++) { const a = i * 2.1, p0 = new V3(0, 0.02 + i * 0.012, HZ + (i - 1) * 0.02); add(woodTaper(new THREE.CatmullRomCurve3([new V3(0, 0, HZ + 0.03 - i * 0.03), p0, ...curlPts(p0, new V3(Math.sin(a) * 0.3, 1, Math.cos(a)).normalize(), new V3(1, 0, 0), 0.012)]), 30, 0.0035, 0.001, 5), M.mid); } // 날 뿌리를 감고 올라가는 덩굴손
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(WOOD_LEAF_GEO, M.leaf); m.position.set(rand(-0.01, 0.01), rand(0.0, 0.03), HZ + rand(0.02, 0.07)); m.scale.setScalar(rand(0.02, 0.03)); m.rotation.set(rand(-1, 1), rand(0, 6), rand(-1, 1)); g.add(m); }
+  g.userData.axe = true;
+  return g;
+}
+// ---------- 마무리 모션: 쓰러진 자리에서 커다란 나무가 자라나요 ----------
+function woodFinisher(pos, sk) {
+  skinFxClear();
+  const P = skPal(sk || 'wood'), C = P.c;
+  const F = SKFX.fin = { type: 'wood', t: 0, pos, sk, pal: P, objs: [], grow: [], blobs: [], mats: [],
+    orig: { bg: scene.background.getHex(), fog: scene.fog.color.getHex(), near: scene.fog.near, far: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, amb: amb.intensity, hemiC: hemi.color.getHex() } };
+  const T = new THREE.Group(); T.position.set(pos.x, pos.y - 0.05, pos.z); T.rotation.y = rand(0, 6.28); scene.add(T); F.objs.push(T); F.tree = T;
+  const mk = (o) => { const m = o.clone(); m.transparent = true; F.mats.push(m); return m; };
+  const bark = mk(new THREE.MeshStandardMaterial({ color: P.base, roughness: 0.85, metalness: 0.05, emissive: P.baseE, emissiveIntensity: 0.6 })); woodFlowMat(bark, 0.25, P.flame, P.hot, true);
+  const bark2 = mk(new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.85, metalness: 0.05, emissive: P.midE, emissiveIntensity: 0.6 })); woodFlowMat(bark2, 0.2, P.flame, P.hot, true);
+  const glow = mk(new THREE.MeshBasicMaterial({ color: P.en, fog: false }));
+  const leafM = mk(new THREE.MeshStandardMaterial({ color: new THREE.Color(`rgb(${C[2]})`).multiplyScalar(0.75), roughness: 0.75, emissive: P.leafE, emissiveIntensity: 0.55, flatShading: true }));
+  const strand = (pts, segs, r0, r1, rad, mat, t0, t1) => { const geo = woodG(woodTaper(new THREE.CatmullRomCurve3(pts), segs, r0, r1, rad), 0.05); woodGrowTo(geo, 0); const m = new THREE.Mesh(geo, mat); m.castShadow = true; T.add(m); F.grow.push({ geo, t0, t1 }); return m; };
+  const H = 3.3;
+  // 줄기: 굵은 가지 4개가 서로 꼬이며 올라가요 + 그 위를 따라 빛나는 줄
+  for (let s = 0; s < 4; s++) {
+    const pts = [], vp = [];
+    for (let i = 0; i <= 12; i++) { const y = i / 12 * H, r = 0.36 * (1 - y / H * 0.55) + (i === 0 ? 0.15 : 0), a = s * Math.PI / 2 + y * 1.05; pts.push(new V3(Math.cos(a) * r, y, Math.sin(a) * r)); vp.push(new V3(Math.cos(a + 0.5) * (r + 0.15), y, Math.sin(a + 0.5) * (r + 0.15))); }
+    strand(pts, 70, 0.23, 0.12, 9, s % 2 ? bark : bark2, 0.25, 1.6);
+    strand(vp, 70, 0.022, 0.014, 4, glow, 0.35, 1.75);
+  }
+  // 뿌리: 땅 위로 사방에 뻗어요
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + rand(-0.2, 0.2), R = rand(2.2, 3.6), pts = [];
+    for (let j = 0; j <= 6; j++) { const u = j / 6, r = 0.25 + u * R; pts.push(new V3(Math.cos(a + Math.sin(u * 4) * 0.15) * r, lerp(0.45, 0.04, Math.pow(u, 0.5)), Math.sin(a + Math.sin(u * 4) * 0.15) * r)); }
+    strand(pts, 30, 0.15, 0.03, 7, bark, 0.05, 0.85); if (i % 2 === 0) strand(pts.map(p => p.clone().add(new V3(0, 0.1, 0))), 30, 0.02, 0.008, 4, glow, 0.15, 0.95); }
+  // 가지: 위에서 사방으로 휘어 뻗고, 끝에서 다시 갈라져요
+  const ends = [];
+  for (let b = 0; b < 7; b++) { const a = b / 7 * 6.28 + rand(-0.25, 0.25), up = rand(-0.3, 0.6), d = new V3(Math.cos(a), 0, Math.sin(a));
+    const p0 = new V3(d.x * 0.15, H - 0.35, d.z * 0.15), p1 = p0.clone().addScaledVector(d, 0.9).add(new V3(0, 0.7 + up * 0.5, 0)), p2 = p0.clone().addScaledVector(d, 1.9).add(new V3(0, 1.2 + up, 0)), p3 = p0.clone().addScaledVector(d, 2.8).add(new V3(rand(-0.4, 0.4), 1.35 + up + rand(-0.3, 0.3), rand(-0.4, 0.4)));
+    strand([p0, p1, p2, p3], 40, 0.14, 0.04, 7, b % 2 ? bark : bark2, 1.25, 2.3);
+    strand([p0, p1, p2, p3].map((p, i) => p.clone().add(new V3(0, 0.1 - i * 0.02, 0))), 40, 0.016, 0.006, 4, glow, 1.35, 2.4);
+    ends.push(p3);
+    for (let s2 = 0; s2 < 2; s2++) { const q = p2.clone(), e = p2.clone().add(new V3(rand(-1.2, 1.2), rand(0.4, 1.2), rand(-1.2, 1.2))); strand([q, q.clone().lerp(e, 0.5).add(new V3(0, 0.25, 0)), e], 20, 0.05, 0.015, 5, bark2, 1.9, 2.7); ends.push(e); }
+  }
+  // 잎 덩어리 (가지 끝마다)
+  const ico = new THREE.IcosahedronGeometry(1, 1); woodG(ico, 0.3);
+  for (const e of ends) for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(ico, leafM); m.position.copy(e).add(new V3(rand(-0.4, 0.4), rand(-0.1, 0.4), rand(-0.4, 0.4))); const sc = rand(0.75, 1.3); m.userData.s = new V3(sc * rand(1, 1.4), sc * rand(0.7, 0.9), sc * rand(1, 1.4)); m.scale.setScalar(0.001); m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); m.userData.at = rand(2.1, 2.9); T.add(m); F.blobs.push(m); }
+  // 잎사귀 가루 (잎 덩어리를 풍성하게) + 떨어지는 잎 + 피어오르는 빛 포자
+  const leafT = vTex('leaf', sk), canopy = [];
+  for (let i = 0; i < 700; i++) { const e = ends[i % ends.length]; canopy.push(e.x + rand(-1.1, 1.1), e.y + rand(-0.5, 0.8), e.z + rand(-1.1, 1.1)); }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(canopy, 3));
+  F.canopy = new THREE.Points(cg, new THREE.PointsMaterial({ map: leafT, size: 0.42, transparent: true, opacity: 0, alphaTest: 0.3, depthWrite: false, color: 0xffffff })); T.add(F.canopy); F.mats.push(F.canopy.material);
+  F.fall = []; const fa = new Float32Array(160 * 3);
+  for (let i = 0; i < 160; i++) F.fall.push({ p: new V3(rand(-3.5, 3.5), rand(1.5, 6), rand(-3.5, 3.5)), ph: rand(0, 6.28), sp: rand(0.35, 0.8) });
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fa, 3));
+  F.fallP = new THREE.Points(fg, new THREE.PointsMaterial({ map: leafT, size: 0.3, transparent: true, opacity: 0, alphaTest: 0.3, depthWrite: false })); T.add(F.fallP); F.fallP.frustumCulled = false;
+  F.spores = []; const sa = new Float32Array(220 * 3);
+  for (let i = 0; i < 220; i++) { const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 4; F.spores.push({ p: new V3(Math.cos(a) * r, rand(0, 6), Math.sin(a) * r), sp: rand(0.2, 0.6), ph: rand(0, 6.28) }); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sa, 3));
+  F.sporeP = new THREE.Points(sg, new THREE.PointsMaterial({ color: P.part, map: vTex('glow', sk), size: 0.16, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); T.add(F.sporeP); F.sporeP.frustumCulled = false;
+  // 뿌리 쪽에 낮게 깔리는 빛 안개
+  F.mist = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ map: vTex('glow', sk), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  F.mist.rotation.x = -Math.PI / 2; F.mist.position.y = 0.08; F.mist.scale.setScalar(4.5); T.add(F.mist);
+  F.haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); F.haze.position.y = 0.7; F.haze.scale.set(5, 2.2, 1); T.add(F.haze);
+  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  try { AU.woodStart(pos); } catch (e) {}
+}
+function woodTick(F, dt, k) {
+  const t = F.t;
+  for (const g of F.grow) woodGrowTo(g.geo, 1 - Math.pow(1 - clamp((t - g.t0) / (g.t1 - g.t0), 0, 1), 2));
+  for (const m of F.blobs) { const u = smooth01(clamp((t - m.userData.at) / 0.6, 0, 1)), s = m.userData.s; m.scale.set(s.x * u + 0.001, s.y * u + 0.001, s.z * u + 0.001); }
+  const end = t > SK_DUR - 1 ? Math.max(0, SK_DUR - t) : 1; // 끝날 땐 스르르 사라져요
+  for (const m of F.mats) if (m !== F.canopy.material) m.opacity = end;
+  F.canopy.material.opacity = smooth01(clamp((t - 2.2) / 0.8, 0, 1)) * end;
+  F.mist.material.opacity = Math.min(0.55, t * 0.5) * end; F.haze.material.opacity = Math.min(0.35, t * 0.3) * end;
+  F.light.intensity = Math.min(2.6, t * 1.5) * end * (0.85 + 0.15 * Math.sin(t * 3));
+  const fa = F.fallP.geometry.attributes.position.array; F.fallP.material.opacity = smooth01(clamp((t - 2.6) / 0.6, 0, 1)) * end;
+  F.fall.forEach((q, i) => { q.p.y -= dt * q.sp; q.p.x += Math.sin(t * 1.7 + q.ph) * dt * 0.5; q.p.z += Math.cos(t * 1.3 + q.ph) * dt * 0.3; if (q.p.y < 0.05) { q.p.y = rand(4, 6); } fa[i * 3] = q.p.x; fa[i * 3 + 1] = q.p.y; fa[i * 3 + 2] = q.p.z; });
+  F.fallP.geometry.attributes.position.needsUpdate = true;
+  const sa = F.sporeP.geometry.attributes.position.array; F.sporeP.material.opacity = Math.min(1, t * 0.7) * end;
+  F.spores.forEach((q, i) => { q.p.y += dt * q.sp; if (q.p.y > 6.5) q.p.y = 0; sa[i * 3] = q.p.x + Math.sin(t + q.ph) * 0.2; sa[i * 3 + 1] = q.p.y; sa[i * 3 + 2] = q.p.z + Math.cos(t * 0.8 + q.ph) * 0.2; });
+  F.sporeP.geometry.attributes.position.needsUpdate = true;
+  if (t > 0.2 && t < 1.8 && F.pos.distanceTo(camera.position) < 25) G.shake = Math.max(G.shake || 0, 0.25 * (1 - t / 1.8)); // 나무가 솟을 때 땅이 살짝 울려요
+}
+// ---------- 자세히 보기: 총에서 줄기가 자라 화면을 덮었다가 다시 들어가요 ----------
+function woodInspectInit(p, host, sk) {
+  const g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2; INSP.vines = []; INSP.leaves = []; INSP.crT = 0;
+  const M = INSP.M, v = new V3(), tn = Math.tan(VM.cam.fov / 2 * Math.PI / 180);
+  for (let i = 0; i < 18; i++) {
+    v.copy(INSP.verts[Math.floor(Math.random() * INSP.verts.length)]); host.localToWorld(v); VM.root.worldToLocal(v);
+    const s = v.clone(), z = rand(-0.2, -0.13), hh = -z * tn, hw = hh * VM.cam.aspect;
+    const ang = (i / 18) * 6.283 + rand(-0.2, 0.2), tx = Math.cos(ang) * hw * rand(0.4, 1.0), ty = Math.sin(ang) * hh * rand(0.4, 1.0);
+    const tgt = new V3(tx, ty, z), mid = s.clone().lerp(tgt, 0.5).add(new V3(rand(-0.04, 0.04), rand(-0.03, 0.05), rand(-0.02, 0.02)));
+    const pts = [s, s.clone().lerp(mid, 0.4).add(new V3(rand(-0.02, 0.02), rand(0, 0.02), 0)), mid, tgt, new V3(tx * 1.9 + rand(-0.03, 0.03), ty * 1.9 + rand(-0.03, 0.03), z)];
+    const cv = new THREE.CatmullRomCurve3(pts), geo = woodG(woodTaper(cv, 70, rand(0.006, 0.009), 0.002, 6), 2); woodGrowTo(geo, 0);
+    const m = new THREE.Mesh(geo, i % 3 ? M.mid : M.base); m.frustumCulled = false; m.renderOrder = 15; g2.add(m);
+    const vg = woodG(woodTaper(new THREE.CatmullRomCurve3(pts.map((q, j) => j ? q.clone().add(new V3(0, 0.004, 0.002)) : q.clone())), 70, 0.0022, 0.0008, 4), 2); woodGrowTo(vg, 0);
+    const vm = new THREE.Mesh(vg, M.energy); vm.frustumCulled = false; vm.renderOrder = 16; g2.add(vm);
+    const at = rand(0.06, 0.24), sp = rand(0.3, 0.45); INSP.vines.push({ geo, vg, at, sp });
+    for (let j = 0; j < 4; j++) { const u = rand(0.25, 1), lf = new THREE.Mesh(WOOD_LEAF_GEO, M.leaf); lf.position.copy(cv.getPointAt(Math.min(1, u))); lf.rotation.set(rand(-1.2, 1.2), rand(0, 6.28), rand(-1, 1)); lf.userData = { u, at, sp, s: rand(0.012, 0.026) }; lf.scale.setScalar(0.0001); lf.renderOrder = 17; g2.add(lf); INSP.leaves.push(lf); }
+  }
+  try { AU.woodGrow(true); } catch (e) {}
+}
+function woodInspectTick(k, dt) {
+  const back = smooth01(clamp((k - 0.78) / 0.14, 0, 1));
+  WOOD_GROW.value = Math.sin(clamp((k - 0.05) / 0.85, 0, 1) * Math.PI);
+  for (const q of INSP.vines) { const u = smooth01(clamp((k - q.at) / q.sp, 0, 1)) * (1 - back); woodGrowTo(q.geo, u); woodGrowTo(q.vg, u); q.u = u; }
+  for (const l of INSP.leaves) { const d = l.userData, u = smooth01(clamp((k - d.at) / d.sp, 0, 1)) * (1 - back), s = clamp((u - d.u * 0.98) / 0.08, 0, 1); l.scale.setScalar(d.s * s + 0.0001); }
+  if ((INSP.crT -= dt) <= 0 && ((k > 0.08 && k < 0.62) || (k > 0.78 && k < 0.9))) { INSP.crT = rand(0.22, 0.38); try { AU.woodGrow(true); } catch (e) {} }
+}
 
 // ================= 시작 =================
 applyQuality();
