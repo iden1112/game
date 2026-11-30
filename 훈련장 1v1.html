@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 149; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 150; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2047,13 +2047,13 @@ const AU = (() => {
       for (const [d, f] of mel) { tone(bus, t + d, 0.45, f, f, 0.07, 'sine'); tone(bus, t + d, 0.15, f * 3, f * 3, 0.015, 'sine'); } // 오르골
       for (const [d, f] of [[0.9, 196], [1.5, 262], [2.1, 220], [2.7, 196], [3.3, 262]]) tone(bus, t + d, 0.5, f, f, 0.1, 'triangle'); // 낮은 반주
     },
-    goldShot(pos, local, id) { // 황금 총소리: 묵직한 쾅 + 금속이 "챙" 울려요 (동전 짤랑 꼬리)
+    goldShot(pos, local, id) { // 황금 총소리: 금속 종이 "쨍~!" 크게 울리고 + 금화가 "차라랑" 쏟아지는 소리 + 묵직한 쾅
       if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
       const Q = { mk47: 1.0, lynx: 0.72, p1911: 1.15, mg3: 1.05 }[id] || 1;
-      tone(out, t, 0.16, 130 * Q, 50 * Q, v * 0.75);                                          // 쾅 (몸통)
-      noise(out, t, 0.05, 'bandpass', 1200 * Q, 1.2, v * 0.7, 0.001);
-      for (const [f, d, a] of [[1, 0.28, 0.09], [2.41, 0.2, 0.06], [3.87, 0.14, 0.04], [5.3, 0.09, 0.025]]) { const fr = 560 * Q * f; tone(out, t + 0.003, d, fr, fr * 0.998, v * a, 'sine'); } // 챙~ (금속 울림)
-      for (let i = 0; i < 2; i++) { const tt = t + 0.06 + i * rand(0.04, 0.07), fr = rand(2400, 3400); tone(out, tt, 0.08, fr, fr, v * 0.025, 'sine'); } // 짤랑
+      tone(out, t, 0.14, 130 * Q, 50 * Q, v * 0.6);                                          // 쾅 (몸통)
+      noise(out, t, 0.02, 'highpass', 2500, 0.7, v * 0.6, 0.0005);                           // 탕 (금속을 때리는 첫소리)
+      for (const [f, d, a] of [[1, 0.5, 0.2], [2.76, 0.38, 0.14], [5.4, 0.26, 0.09], [8.93, 0.16, 0.05]]) { const fr = 620 * Q * f; tone(out, t + 0.002, d, fr, fr * 0.997, v * a, 'sine'); tone(out, t + 0.002, d * 0.8, fr * 1.004, fr, v * a * 0.5, 'sine'); } // 쨍~ (종처럼 맑게 오래)
+      for (let i = 0; i < 6; i++) { const tt = t + 0.05 + i * rand(0.025, 0.045), fr = rand(2600, 3800); tone(out, tt, 0.12, fr, fr, v * 0.07, 'sine'); tone(out, tt, 0.08, fr * 1.5, fr * 1.5, v * 0.035, 'sine'); } // 차라랑 (금화)
     },
     goldKill(n) { // 황금 처치 소리: 칭~ + 짧은 나팔
       if (!ctx) return; const out = chain({ vol: 1, pan: 0, lp: 18000 }), t = ctx.currentTime, k = Math.pow(1.122, Math.min(4, (n || 1) - 1));
