@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 128; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 129; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1835,19 +1835,24 @@ const AU = (() => {
       for (let i = 0; i < 3; i++) { const tt = t + rand(0, 0.35), f = rand(500, 1300); const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * 1.9, tt + 0.06);
         g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.1, tt + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.08); o.connect(g); g.connect(out); o.start(tt); o.stop(tt + 0.1); }
     },
-    waterStart(pos) { // 물 마무리 모션: 물속처럼 먹먹한 울림 → (0.7초) 거대한 물기둥이 솟구치며 쏴아아 → 비처럼 쏟아지는 물
+    waterStart(pos) { // 물결 마무리 모션: 쏴아아 장대비 + 멀리 우르릉 → 물방울 구슬이 꼴깍꼴깍 모여요 (2.4초에 waterSplash)
+      if (!ctx) return; const t = ctx.currentTime;
+      const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
+      const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = 0.35; bus.connect(send); send.connect(verb); }
+      longNoise(bus, t + 0.2, 5.6, 'highpass', 3500, 0.6, 0.45, 0.8);                    // 쏴아아 (빗소리)
+      longNoise(bus, t + 0.2, 5.6, 'bandpass', 1200, 0.5, 0.3, 1.0);
+      for (let i = 0; i < 70; i++) { const tt = t + 0.4 + rand(0, 5.2), f = rand(1500, 4000); noise(bus, tt, 0.01, 'bandpass', f, 6, rand(0.04, 0.1)); } // 후두둑
+      longNoise(bus, t + 0.3, 2.5, 'lowpass', 120, 0.7, 0.35, 0.8); tone(bus, t + 0.3, 2.5, 50, 35, 0.25); // 멀리 우르릉
+      for (let i = 0; i < 12; i++) { const tt = t + 0.5 + i * 0.15 + rand(0, 0.06), f = rand(350, 700) + i * 25; const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * 1.9, tt + 0.07);
+        g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.12, tt + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.1); o.connect(g); g.connect(bus); o.start(tt); o.stop(tt + 0.12); } // 꼴깍꼴깍 모이는 소리
+    },
+    waterSplash(pos) { // 물방울 구슬이 터질 때: 철썩! + 촤아아 + 똑똑
       if (!ctx) return; const t = ctx.currentTime;
       const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus);
       const verb = epicVerb(); if (verb) { const send = ctx.createGain(); send.gain.value = 0.5; bus.connect(send); send.connect(verb); }
-      longNoise(bus, t, 1.2, 'lowpass', 300, 0.8, 0.5, 0.4); tone(bus, t, 1.2, 60, 40, 0.5);                                          // 물속 울림
-      for (let i = 0; i < 10; i++) { const tt = t + rand(0, 0.7), f = rand(300, 900); tone(bus, tt, 0.08, f, f * 2, 0.08); }              // 보글보글
-      const T = t + 0.7;
-      tone(bus, T, 1.2, 80, 30, 0.9); noise(bus, T, 0.4, 'lowpass', 700, 0.8, 0.9, 0.004);                                            // 쿠웅 (물기둥이 솟을 때)
-      const r = longNoise(bus, T, 3.4, 'bandpass', 1400, 0.6, 0.9, 0.05);                                                           // 쏴아아아 (물줄기)
-      if (r) { r.frequency.setValueAtTime(600, T); r.frequency.exponentialRampToValueAtTime(2600, T + 0.4); r.frequency.linearRampToValueAtTime(1800, T + 2.4); r.frequency.exponentialRampToValueAtTime(700, T + 3.4); }
-      longNoise(bus, T + 0.1, 3.2, 'lowpass', 400, 0.7, 0.5, 0.2);
-      longNoise(bus, T + 1.0, 3.5, 'highpass', 2500, 0.7, 0.25, 0.6);                                                               // 쏟아지는 빗소리
-      for (let i = 0; i < 40; i++) { const tt = T + 0.8 + rand(0, 3.5), f = rand(800, 2500); tone(bus, tt, 0.04, f, f * 1.6, rand(0.03, 0.08)); } // 톡톡 떨어지는 물방울
+      tone(bus, t, 0.9, 90, 30, 0.9); noise(bus, t, 0.25, 'lowpass', 1200, 0.8, 1.1, 0.003);
+      const w = longNoise(bus, t, 1.6, 'bandpass', 2000, 0.7, 0.9, 0.01); if (w) { w.frequency.setValueAtTime(4000, t); w.frequency.exponentialRampToValueAtTime(700, t + 1.5); }
+      for (let i = 0; i < 30; i++) { const tt = t + 0.3 + rand(0, 1.8), f = rand(800, 2400); tone(bus, tt, 0.05, f, f * 1.7, rand(0.04, 0.1)); }
     },
     preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
@@ -1881,6 +1886,30 @@ const AU = (() => {
       tone(out, t + dur * 0.45, 0.04, 900, 500, 0.2, 'square');
       noise(out, t + dur * 0.85, 0.05, 'bandpass', 2600, 3, 0.5);
       tone(out, t + dur * 0.85, 0.03, 1600, 900, 0.18, 'square');
+    },
+    skinReload(sk, dur) { // 스킨 장전 소리: 탄창 빼기(0.15) · 끼우기(45%) · 장전 손잡이(85%) 때마다 스킨 느낌 소리를 얹어요
+      if (!ctx || !sk) return; const b = String(sk).split('-')[0], t = ctx.currentTime;
+      for (const [at, last] of [[0.15, false], [dur * 0.45, false], [dur * 0.85, true]]) this.skinTick(b, t + at, last);
+    },
+    skinTick(b, when, last) { // 스킨 느낌 짧은 소리 하나 (장전·한 발씩 넣기·노리쇠)
+      if (!ctx) return; b = String(b).split('-')[0]; const out = chain(spatial(null)), t = when || ctx.currentTime, v = last ? 1 : 0.7;
+      if (b === 'bolt') { // 번개: 지직! + 전기 충전 위이잉
+        for (let i = 0; i < 3; i++) noise(out, t + i * 0.025, 0.02, 'bandpass', rand(2500, 6000), 6, 0.35 * v);
+        if (last) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(2400, t + 0.25);
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.32); }
+      } else if (b === 'void') { // 블랙홀: 낮은 우웅 + 반짝 (마지막엔 공간이 닫히는 부웅)
+        tone(out, t, 0.25, 140, 60, 0.3 * v); tone(out, t + 0.03, 0.3, rand(900, 1400), 600, 0.05 * v, 'sine');
+        if (last) { tone(out, t, 0.5, 70, 25, 0.45); longNoise(out, t, 0.4, 'bandpass', 600, 2, 0.12, 0.05); }
+      } else if (b === 'fire') { // 지옥불: 화륵 + 타닥 (마지막엔 불이 확 붙는 후욱)
+        const w = longNoise(out, t, last ? 0.4 : 0.2, 'bandpass', 900, 1, 0.22 * v, 0.02); if (w) { w.frequency.setValueAtTime(400, t); w.frequency.exponentialRampToValueAtTime(2200, t + 0.15); }
+        for (let i = 0; i < 2; i++) noise(out, t + rand(0.02, 0.15), 0.012, 'bandpass', rand(2000, 5000), 8, 0.2 * v);
+        if (last) tone(out, t, 0.3, 110, 45, 0.3);
+      } else if (b === 'water') { // 물결: 퐁 + 찰랑 (마지막엔 물이 차오르는 꼴깍)
+        const o = ctx.createOscillator(), g = ctx.createGain(), f = last ? 500 : rand(700, 1100); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2, t + 0.06);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25 * v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.1);
+        longNoise(out, t + 0.02, last ? 0.35 : 0.15, 'bandpass', 2000, 1.2, 0.12 * v, 0.02);
+        if (last) for (let i = 0; i < 3; i++) { const tt = t + 0.08 + i * 0.06, ff = rand(600, 1000); tone(out, tt, 0.06, ff, ff * 1.8, 0.12); }
+      }
     },
     bolt() {
       if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime + 0.25;
@@ -5502,9 +5531,9 @@ class Actor {
   get canShoot() { return !this.dead && !this.vault && !(this.healT > 0) && this.switchT <= 0 && this.reloadT <= 0 && this.boltT <= 0 && !(this.sprint && Math.hypot(this.vel.x, this.vel.z) > 3) && !(this.proneLock > 0); }
   nextShell(w) { // 한 발씩 장전: 단계가 끝날 때마다
     const st = this.shellPhase, t = perShell(w);
-    if (st === 'shell') { if (w.mag < w.stats.mag && w.reserve > 0) { w.mag++; w.reserve--; } if (this.isPlayer) AU.click(0.35, 1300); }
+    if (st === 'shell') { if (w.mag < w.stats.mag && w.reserve > 0) { w.mag++; w.reserve--; } if (this.isPlayer) { AU.click(0.35, 1300); if (w.sk) AU.skinTick(w.sk); } }
     if ((st === 'start' || st === 'shell') && w.mag < w.stats.mag && w.reserve > 0) { this.shellPhase = 'shell'; this.reloadDur = this.reloadT = t; return; }
-    if (st !== 'end') { this.shellPhase = 'end'; this.reloadDur = this.reloadT = 0.45; if (this.isPlayer) AU.bolt && AU.bolt(); return; } // 마무리: 노리쇠 닫기 / 펌프
+    if (st !== 'end') { this.shellPhase = 'end'; this.reloadDur = this.reloadT = 0.45; if (this.isPlayer) { AU.bolt && AU.bolt(); if (w.sk) AU.skinTick(w.sk, 0, true); } return; } // 마무리: 노리쇠 닫기 / 펌프
     this.shellPhase = null; this.reloadT = 0;
   }
   startReload() {
@@ -5514,7 +5543,7 @@ class Actor {
     this.shellPhase = null;
     this.reloadDur = w.mag === 0 ? w.stats.reload * 1.15 : w.stats.reload;
     this.reloadT = this.reloadDur;
-    if (this.isPlayer) AU.reload(this.reloadDur);
+    if (this.isPlayer) { AU.reload(this.reloadDur); if (w.sk) AU.skinReload(w.sk, this.reloadDur); } // 스킨이면 장전 소리도 스킨 느낌으로
   }
   cycleFireMode() {
     const w = this.w; if (!w || this.mode !== 'gun') return;
@@ -5576,7 +5605,7 @@ class Actor {
     const w = this.w, st = w.stats, def = st.def;
     w.mag--; this.sinceShot = 0; this.shots++;
     this.cooldown = def.bolt ? 0.05 : (w.fireMode === 'B' ? def.interval * 0.75 : def.interval);
-    if (def.bolt || def.id === 'win94' || def.id === 's1897' || def.id === 'dbs') { this.boltT = def.interval; if (this.isPlayer) setTimeout(() => AU.bolt(), 10); }
+    if (def.bolt || def.id === 'win94' || def.id === 's1897' || def.id === 'dbs') { this.boltT = def.interval; if (this.isPlayer) setTimeout(() => { AU.bolt(); if (w.sk) AU.skinTick(w.sk, 0, false); }, 10); }
     if (def.cat === 'SG' && def.id !== 's1897' && def.id !== 'dbs') this.cooldown = def.interval;
     // 조준 방향
     const origin = _v1, dir = _v2;
@@ -10481,7 +10510,7 @@ const SKIN_CH = {
   },
   water: { // 물결: 맑은 하늘색 물 (크로마: 에메랄드 · 검정 · 하양)
     '': { name: '하늘', ui: '#5ad0ff', flame: [0.25, 0.75, 1.0], hot: [0.85, 0.97, 1.0], base: 0x0d3a66, baseE: 0x041a33, mid: 0x1f6fb0, midE: 0x0a3a66, acc: 0x47a8e8, accE: 0x1a6ab0, en: 0x9fe6ff, enE: 0x3ab8ff,
-      c: ['255,255,255', '170,230,255', '60,160,240', '10,60,140'], sky: [0.05, 0.28, 0.55], skyBg: 0x0a3a66, fog: 0x1a5a8a, hemi: 0x8fd0ff, light: 0x6ac8ff, cloud: [0.6, 0.8, 0.95], part: 0xcff2ff, tbg: '20,90,170' },
+      c: ['255,255,255', '170,230,255', '60,160,240', '10,60,140'], sky: [0.1, 0.2, 0.32], skyBg: 0x14283c, fog: 0x2a4256, hemi: 0x8fd0ff, light: 0x6ac8ff, cloud: [0.2, 0.25, 0.32], part: 0xcff2ff, tbg: '20,90,170' },
     e: { name: '에메랄드', ui: '#3fe0b0', flame: [0.15, 0.9, 0.65], hot: [0.8, 1.0, 0.92], base: 0x06352a, baseE: 0x021a14, mid: 0x0f6a52, midE: 0x063a2c, acc: 0x2aa880, accE: 0x0c6a50, en: 0x8fffd8, enE: 0x2ae0a8,
       c: ['255,255,255', '170,255,225', '40,200,150', '5,80,60'], sky: [0.03, 0.35, 0.28], skyBg: 0x063a30, fog: 0x0f5a48, hemi: 0x8fffd8, light: 0x4ae8b8, cloud: [0.6, 0.95, 0.85], part: 0xc8ffee, tbg: '10,110,85' },
     k: { name: '검정', ui: '#8a9aa8', flame: [0.35, 0.45, 0.55], hot: [0.85, 0.9, 0.95], base: 0x05070a, baseE: 0x020304, mid: 0x10161c, midE: 0x080c10, acc: 0x1c252e, accE: 0x0e141a, en: 0x6a7c8c, enE: 0x2a3a48,
@@ -10840,64 +10869,73 @@ function skinSky(F, k) {
   hemi.intensity = lerp(o.hemi, o.hemi * (V ? 0.4 : 0.32), k); sun.intensity = lerp(o.sun, o.sun * (V ? 0.08 : 0.12), k); amb.intensity = lerp(o.amb, o.amb * 0.6, k);
   if (o.hemiC !== undefined) { hemi.color.copy(_skA.setHex(o.hemiC).lerp(_skB.setHex(F.pal.hemi), k)); }
 }
-// ---------- 물결 마무리 모션: 하늘이 깊은 바닷속처럼 푸르게 변하고 물방울이 떠오르다가, 쓰러진 자리에서 거대한 물기둥이 하늘로 솟구쳐 → 비처럼 쏟아지며 물결이 퍼져요 ----------
+// ---------- 물결 마무리 모션: 하늘이 비구름으로 어두워지며 장대비가 쏟아지고(땅 곳곳에 빗방울 물결), 쓰러진 자리 위에 커다란 물방울 구슬이 모여 출렁이다가 "철썩!" 터져 물보라가 사방으로 튀어요 ----------
 function waterFinisher(pos, sk) {
   skinFxClear();
   const P = skPal(sk || 'water');
-  const F = SKFX.fin = { type: 'water', t: 0, pos, sk, pal: P, objs: [], parts: [], rings: [], emitAcc: 0, ringT: 0,
+  const F = SKFX.fin = { type: 'water', t: 0, pos, sk, pal: P, objs: [], parts: [], rings: [], splats: [], burst: false, splatAcc: 0,
     orig: { bg: scene.background.getHex(), fog: scene.fog.color.getHex(), near: scene.fog.near, far: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, amb: amb.intensity, hemiC: hemi.color.getHex() } };
   const add = o => { scene.add(o); F.objs.push(o); return o; };
-  const dt = vTex('drop', sk), rt = vTex('ripple', sk), gt = vTex('glow', 'void');
-  for (let i = 0; i < 600; i++) { const m = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: dt, depthWrite: false, transparent: true, opacity: 0, fog: false }))); m.visible = false; F.parts.push({ m, life: 0, max: 1, v: new V3(), sc: 1 }); }
-  // 물기둥 몸통 (위아래로 길쭉한 원통, 물결이 흘러요)
-  const colM = new THREE.MeshStandardMaterial({ color: P.acc, emissive: P.enE, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-  waterFlowMat(colM, 0.9, P.flame, P.hot);
-  const cg = new THREE.CylinderGeometry(1.1, 1.8, 1, 24, 10, true), gp = new Float32Array(cg.attributes.position.count * 3);
-  for (let i = 0; i < cg.attributes.position.count; i++) { gp[i * 3] = cg.attributes.position.getX(i) * 0.08; gp[i * 3 + 1] = cg.attributes.position.getY(i) * 3; gp[i * 3 + 2] = cg.attributes.position.getZ(i) * 0.08; }
-  cg.setAttribute('gpos', new THREE.BufferAttribute(gp, 3));
-  F.col = add(new THREE.Mesh(cg, colM)); F.col.position.set(pos.x, pos.y, pos.z); F.col.scale.set(1, 0.01, 1);
-  // 땅에 퍼지는 물결 고리
-  for (let i = 0; i < 8; i++) { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: rt, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))); m.rotation.x = -Math.PI / 2; m.position.set(pos.x, pos.y + 0.03, pos.z); F.rings.push({ m, t: -1 }); }
-  // 물웅덩이
-  F.pool = add(new THREE.Mesh(new THREE.CircleGeometry(3.2, 32), new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }))); F.pool.rotation.x = -Math.PI / 2; F.pool.position.set(pos.x, pos.y + 0.025, pos.z);
-  // 떠오르는 물방울 (바닷속 느낌) + 쏟아지는 비
-  const NB = 300, ba = new Float32Array(NB * 3); F.bub = []; for (let i = 0; i < NB; i++) F.bub.push(new V3(pos.x + rand(-30, 30), pos.y + rand(0, 20), pos.z + rand(-30, 30)));
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(ba, 3));
-  F.bubbles = add(new THREE.Points(bg, new THREE.PointsMaterial({ color: P.part, size: 0.22, map: dt, transparent: true, opacity: 0, depthWrite: false, fog: false })));
-  const NR = 900, ra = new Float32Array(NR * 3); F.rain = []; for (let i = 0; i < NR; i++) F.rain.push(new V3(pos.x + rand(-25, 25), pos.y + rand(5, 60), pos.z + rand(-25, 25)));
+  const dt = vTex('drop', sk), rt = vTex('ripple', sk);
+  // 장대비: 카메라 주변에 길쭉한 빗줄기 (카메라를 따라다녀요)
+  const NR = 1400, ra = new Float32Array(NR * 6); F.rain = [];
+  for (let i = 0; i < NR; i++) F.rain.push(new V3(rand(-28, 28), rand(-4, 30), rand(-28, 28)));
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(ra, 3));
-  F.rainP = add(new THREE.Points(rg, new THREE.PointsMaterial({ color: P.part, size: 0.12, map: dt, transparent: true, opacity: 0, depthWrite: false, fog: false })));
-  F.light = add(new THREE.PointLight(P.light, 0, 40, 1.4)); F.light.position.set(pos.x, pos.y + 4, pos.z);
+  F.rainL = add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: P.part, transparent: true, opacity: 0, depthWrite: false, fog: false }))); F.rainL.frustumCulled = false;
+  // 땅에 떨어지는 빗방울 물결 (작은 고리들)
+  for (let i = 0; i < 90; i++) { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: rt, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))); m.rotation.x = -Math.PI / 2; m.visible = false; F.splats.push({ m, t: -1 }); }
+  // 물방울 구슬 (쓰러진 자리 위)
+  const om = new THREE.MeshStandardMaterial({ color: P.acc, emissive: P.enE, emissiveIntensity: 0.3, roughness: 0.03, metalness: 0.3, transparent: true, opacity: 0.8, depthWrite: false });
+  waterFlowMat(om, 1.0, P.flame, P.hot);
+  const og = new THREE.SphereGeometry(1, 40, 28), gp = new Float32Array(og.attributes.position.count * 3);
+  for (let i = 0; i < og.attributes.position.count; i++) { gp[i * 3] = og.attributes.position.getX(i) * 0.1; gp[i * 3 + 1] = og.attributes.position.getY(i) * 0.1; gp[i * 3 + 2] = og.attributes.position.getZ(i) * 0.1; }
+  og.setAttribute('gpos', new THREE.BufferAttribute(gp, 3)); F.og = og; F.og0 = Float32Array.from(og.attributes.position.array);
+  F.orb = add(new THREE.Mesh(og, om)); F.orb.position.set(pos.x, pos.y + 2.4, pos.z); F.orb.scale.setScalar(0.001);
+  // 구슬로 빨려 드는 물줄기 알갱이 + 터질 때 물보라
+  for (let i = 0; i < 500; i++) { const m = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: dt, depthWrite: false, transparent: true, opacity: 0, fog: false }))); m.visible = false; F.parts.push({ m, life: 0, max: 1, v: new V3(), sc: 1, inward: false }); }
+  // 터질 때 퍼지는 큰 물결 고리 + 물웅덩이
+  for (let i = 0; i < 4; i++) { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: rt, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))); m.rotation.x = -Math.PI / 2; m.position.set(pos.x, pos.y + 0.03, pos.z); F.rings.push({ m, t: -1 }); }
+  F.pool = add(new THREE.Mesh(new THREE.CircleGeometry(4, 32), new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.04, metalness: 0.45, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }))); F.pool.rotation.x = -Math.PI / 2; F.pool.position.set(pos.x, pos.y + 0.025, pos.z);
+  F.light = add(new THREE.PointLight(P.light, 0, 30, 1.4)); F.light.position.copy(F.orb.position);
   try { AU.waterStart(pos); } catch (e) {}
 }
+const _wv = new V3();
 function waterTick(F, dt, k) {
-  const t = F.t, p = F.pos, P = F.pal;
-  const pw = t < 0.7 ? 0 : t < 0.95 ? (t - 0.7) / 0.25 : t < 3.3 ? 1 : Math.max(0, 1 - (t - 3.3) / 1.2); // 물기둥 세기
-  const up = t < 0.7 ? 0 : Math.min(1, (t - 0.7) / 0.4);
-  F.col.scale.set(1 + Math.sin(t * 9) * 0.04, Math.max(0.01, 120 * up * (t < 3.3 ? 1 : 0.3 + 0.7 * pw)), 1 + Math.cos(t * 8) * 0.04); F.col.position.y = p.y + F.col.scale.y / 2;
-  F.col.material.opacity = 0.75 * pw; F.col.rotation.y += dt * 0.8;
-  F.light.intensity = pw * 5 + (t < 0.7 ? t * 2 : 0);
-  F.pool.material.opacity = Math.min(0.75, t * 0.6) * (F.t > SK_DUR - 1 ? Math.max(0, SK_DUR - F.t) : 1); F.pool.scale.setScalar(Math.min(1.4, 0.3 + t * 0.4));
-  // 물보라: 물기둥 둘레에서 물방울이 튀어 오르고 → 떨어져요
-  F.emitAcc += dt * (t < 0.7 ? 20 : 260 * pw);
-  while (F.emitAcc >= 1) {
-    F.emitAcc -= 1; const q = F.parts.find(x => x.life <= 0); if (!q) break;
-    const a = Math.random() * 6.283, r = rand(0.8, 1.8), hgt = t < 0.7 ? 0.2 : rand(0, 30);
-    q.m.position.set(p.x + Math.cos(a) * r, p.y + hgt, p.z + Math.sin(a) * r);
-    q.v.set(Math.cos(a) * rand(2, 7), t < 0.7 ? rand(1, 3) : rand(4, 14), Math.sin(a) * rand(2, 7));
-    q.max = q.life = rand(0.8, 1.8); q.sc = rand(0.25, 0.7); q.m.visible = true;
-  }
-  for (const q of F.parts) { if (q.life <= 0) continue; q.life -= dt; if (q.life <= 0 || q.m.position.y < p.y) { q.life = 0; q.m.visible = false; continue; } const a = 1 - q.life / q.max;
-    q.v.y -= 14 * dt; q.m.position.addScaledVector(q.v, dt); q.m.scale.setScalar(q.sc); q.m.material.opacity = Math.min(1, (1 - a) * 2); }
-  // 물결 고리: 0.7초부터 0.45초마다 하나씩 퍼져요
-  if (t > 0.7 && t < 4.5) { F.ringT -= dt; if (F.ringT <= 0) { F.ringT = 0.45; const r = F.rings.find(x => x.t < 0); if (r) r.t = 0; } }
-  for (const r of F.rings) { if (r.t < 0) continue; r.t += dt; const a = r.t / 2.2; if (a >= 1) { r.t = -1; r.m.material.opacity = 0; continue; } r.m.scale.setScalar(1 + a * 16); r.m.material.opacity = (1 - a) * 0.8; }
-  // 떠오르는 물방울 / 쏟아지는 비 (물기둥이 터진 뒤)
-  const ba = F.bubbles.geometry.attributes.position.array; F.bubbles.material.opacity = k * 0.9;
-  F.bub.forEach((b, i) => { b.y += dt * rand(0.8, 2.2); b.x += Math.sin(t * 3 + i) * dt * 0.3; if (b.y > p.y + 25) b.y = p.y + rand(0, 1); ba[i * 3] = b.x; ba[i * 3 + 1] = b.y; ba[i * 3 + 2] = b.z; });
-  F.bubbles.geometry.attributes.position.needsUpdate = true;
-  const rain = t > 1.6 ? Math.min(1, (t - 1.6) / 0.6) * k : 0, ra = F.rainP.geometry.attributes.position.array; F.rainP.material.opacity = rain;
-  if (rain > 0) { F.rain.forEach((r, i) => { r.y -= dt * 28; if (r.y < p.y) r.y = p.y + rand(30, 60); ra[i * 3] = r.x; ra[i * 3 + 1] = r.y; ra[i * 3 + 2] = r.z; }); F.rainP.geometry.attributes.position.needsUpdate = true; }
+  const t = F.t, p = F.pos, cam = CAM.cam || camera;
+  // 비: 0.3초부터 점점 세게
+  const rain = smooth01(clamp((t - 0.2) / 0.8, 0, 1)) * k, ra = F.rainL.geometry.attributes.position.array;
+  F.rainL.material.opacity = rain * 0.65; F.rainL.position.copy(cam.position);
+  F.rain.forEach((r, i) => { r.y -= dt * 34; r.x -= dt * 2; if (r.y < -4) { r.y = rand(20, 30); r.x = rand(-28, 28); r.z = rand(-28, 28); } ra[i * 6] = r.x; ra[i * 6 + 1] = r.y; ra[i * 6 + 2] = r.z; ra[i * 6 + 3] = r.x + 0.06; ra[i * 6 + 4] = r.y + 0.9; ra[i * 6 + 5] = r.z; });
+  F.rainL.geometry.attributes.position.needsUpdate = true;
+  // 땅 여기저기 빗방울 물결
+  F.splatAcc += dt * 60 * rain;
+  while (F.splatAcc >= 1) { F.splatAcc -= 1; const q = F.splats.find(x => x.t < 0); if (!q) break; q.t = 0; q.m.visible = true; q.m.position.set(cam.position.x + rand(-18, 18), p.y + 0.03, cam.position.z + rand(-18, 18)); }
+  for (const q of F.splats) { if (q.t < 0) continue; q.t += dt; const a = q.t / 0.5; if (a >= 1) { q.t = -1; q.m.visible = false; continue; } q.m.scale.setScalar(0.15 + a * 0.6); q.m.material.opacity = (1 - a) * 0.7 * rain; }
+  // 물방울 구슬: 0.4~2.4초 모여서 커지고 출렁 → 2.4초에 철썩 터져요
+  const grow = smooth01(clamp((t - 0.4) / 1.8, 0, 1));
+  if (!F.burst) {
+    F.orb.scale.setScalar(Math.max(0.001, grow * 2.0));
+    const pa = F.og.attributes.position, b0 = F.og0, wob = 0.05 + grow * 0.1; // 출렁출렁 (꼭짓점을 물결처럼 흔들어요)
+    for (let i = 0; i < pa.count; i++) { const x = b0[i * 3], y = b0[i * 3 + 1], z = b0[i * 3 + 2], d = 1 + Math.sin(x * 4 + t * 6) * Math.cos(y * 5 - t * 5) * wob + Math.sin(z * 6 + t * 7) * wob * 0.5; pa.setXYZ(i, x * d, y * d, z * d); }
+    pa.needsUpdate = true; F.og.computeVertexNormals(); F.orb.rotation.y += dt * 0.6;
+    F.light.intensity = grow * 3;
+    // 주변 빗물이 구슬로 빨려 들어가요
+    if (t > 0.4) for (let n = 0; n < 6; n++) { const q = F.parts.find(x => x.life <= 0); if (!q) break; const a = Math.random() * 6.283, r = rand(3, 7);
+      q.m.position.set(F.orb.position.x + Math.cos(a) * r, F.orb.position.y + rand(-2, 2.5), F.orb.position.z + Math.sin(a) * r); q.inward = true; q.max = q.life = 0.6; q.sc = rand(0.12, 0.3); q.m.visible = true; }
+    if (t >= 2.4) { // 철썩!
+      F.burst = true; F.orb.visible = false; F.flash = 0.35; F.light.intensity = 6;
+      for (const q of F.parts) { const d = new V3(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize(); q.m.position.copy(F.orb.position).addScaledVector(d, rand(0.5, 2)); q.v.copy(d).multiplyScalar(rand(6, 18)); q.v.y += rand(2, 8); q.inward = false; q.max = q.life = rand(1, 2.2); q.sc = rand(0.25, 0.7); q.m.visible = true; }
+      F.rings.forEach((r, i) => r.t = -i * 0.25);
+      try { AU.waterSplash(F.orb.position); } catch (e) {}
+    }
+  } else F.light.intensity = Math.max(0, F.light.intensity - dt * 6);
+  for (const q of F.parts) { if (q.life <= 0) continue; q.life -= dt; if (q.life <= 0) { q.m.visible = false; continue; } const a = 1 - q.life / q.max;
+    if (q.inward) { _wv.copy(F.orb.position).sub(q.m.position); q.m.position.addScaledVector(_wv, Math.min(1, dt * 5)); q.m.material.opacity = Math.min(1, a * 3); }
+    else { q.v.y -= 15 * dt; q.m.position.addScaledVector(q.v, dt); if (q.m.position.y < p.y + 0.05) { q.m.position.y = p.y + 0.05; q.v.set(0, 0, 0); } q.m.material.opacity = Math.min(1, (1 - a) * 2); }
+    q.m.scale.setScalar(q.sc); }
+  for (const r of F.rings) { if (r.t === -1 && !F.burst) continue; r.t += dt; if (r.t < 0) continue; const a = r.t / 2.4; if (a >= 1) { r.m.material.opacity = 0; continue; } r.m.scale.setScalar(1 + a * 22); r.m.material.opacity = (1 - a) * 0.85; }
+  F.pool.material.opacity = (F.burst ? Math.min(0.75, (t - 2.4) * 1.5) : 0) * (t > SK_DUR - 1 ? Math.max(0, SK_DUR - t) : 1); F.pool.scale.setScalar(F.burst ? Math.min(1.3, 0.4 + (t - 2.4) * 1.2) : 0.01);
+  if (F.flash > 0) { HUD.flashV = Math.max(HUD.flashV, F.flash); F.flash = 0; }
 }
 // ---------- 지옥불 마무리 모션: 하늘이 지옥처럼 붉게 변하고, 쓰러진 자리에서 불기둥이 솟아 2.5초 타다가 서서히 사그라들어요 ----------
 function fireFinisher(pos, sk) {
