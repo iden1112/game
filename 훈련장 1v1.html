@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 164; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 165; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1362,13 +1362,23 @@ const AU = (() => {
   function setVol(v) { if (master) master.gain.value = v * 1.2; }
   // 소리 위치 → 음량, 좌우, 먹먹함
   const sA = new V3(), sB = new V3();
+  // 여러 명이 한꺼번에 쏘면: 남의 소리를 사람 수만큼 살짝 줄여서 전체 크기를 일정하게 (안 그러면 압축기가 눌러서 소리가 뭉개져요)
+  let crowd = 1, lastLocalShot = -9; const rShots = [];
+  function crowdUpd(t, local) {
+    if (local) lastLocalShot = t; else rShots.push(t);
+    while (rShots.length && rShots[0] < t - 0.3) rShots.shift();
+    const n = rShots.length; let c = n <= 2 ? 1 : Math.max(0.32, 1 / Math.sqrt(n / 2));
+    if (t - lastLocalShot < 0.15) c *= 0.72; // 내가 쏘는 중이면 내 총소리가 또렷하게
+    crowd = c;
+  }
   function spatial(pos) {
     if (!pos) return { vol: 1, pan: 0, lp: 20000, dist: 0 };
+    if (ctx && crowd < 1) { const t = ctx.currentTime; while (rShots.length && rShots[0] < t - 0.3) rShots.shift(); if (rShots.length <= 2 && t - lastLocalShot > 0.15) crowd = 1; }
     const d = camera.position.distanceTo(pos);
     sA.copy(pos).sub(camera.position); sA.y = 0;
     const right = sB.set(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize();
     const pan = sA.lengthSq() > 0.01 ? clamp(sA.normalize().dot(right), -1, 1) * 0.85 : 0;
-    return { vol: 1 / (1 + d / 14), pan, lp: clamp(18000 / (1 + d / 25), 900, 18000), dist: d };
+    return { vol: crowd / (1 + d / 14), pan, lp: clamp(18000 / (1 + d / 25), 900, 18000), dist: d };
   }
   function chain(s, extra) { // gain → filter → pan → master
     const g = ctx.createGain(); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = s.lp;
@@ -1565,12 +1575,14 @@ const AU = (() => {
     get ctx() { return ctx; },
     get _buf() { return BUF; },
     prep(id, cat) { prepGun(id, cat); },
+    crowdN() { return rShots.length; },
     shot(pos, cat, suppressed, local, id, sk) { // sk: 번개 스킨이면 원래 총소리를 낮고 작게 깔고 그 위에 번개 소리 (boltShot)
-      if (!ctx) return; const s = spatial(local ? null : pos), t = ctx.currentTime, p = P[cat] || P.AR;
-      // 동시에 나는 소리가 너무 많으면 줄이기 (소리 깨짐·끊김 방지)
-      const busy = voices(t);
-      if (busy > 34 || (!local && busy > 22 && s.vol < 0.25)) return;
-      const lite = busy > 14;
+      if (!ctx) return; const t = ctx.currentTime; crowdUpd(t, local);
+      const s = spatial(local ? null : pos), p = P[cat] || P.AR;
+      // 동시에 나는 소리가 너무 많으면 줄이기 (소리 깨짐·끊김 방지): 남의 먼 총소리부터 건너뛰어요
+      const busy = voices(t), nR = rShots.length;
+      if (busy > 34 || (!local && (busy > 20 && s.vol < 0.3 || nR > 6 && s.dist > 30 && Math.random() < 0.45))) return;
+      const lite = busy > (local ? 14 : 8) || (!local && nR > 4);
       const delay = local ? 0 : s.dist / 343 * 0.35;
       const out = chain(s), T0 = t + delay;
       const V = s.vol * p.vol * (sk ? ({ water: 0.22, cyber: 0.45, ice: 0.45, bolt: 0.45 }[String(sk).split('-')[0]] ?? 0.15) : 1); // 스킨이면 원래 총소리는 아주 작게 깔기만 (스킨 소리가 잘 들리게)
@@ -11264,7 +11276,7 @@ function knifeSwingTick(dt) {
     }
   }
 }
-function skinShotSnd(sk, pos, local, id) { const b = skBase(sk); if (SKIN_EXT[b]) return AU[b + 'Shot'](pos, local, id); if (b === 'wood') return AU.woodShot(pos, local, id); if (b === 'cyber') return AU.cyberShot(pos, local, id); if (b === 'ice') return AU.iceShot(pos, local, id); if (b === 'water') return AU.waterShot(pos, local, id); if (b === 'void') AU.voidShot(pos, local, id); else if (b === 'fire') AU.fireShot(pos, local, id); else AU.boltShot(pos, local, id); }
+function skinShotSnd(sk, pos, local, id) { if (!local && pos && AU.crowdN() > 6 && camera.position.distanceTo(pos) > 30) return; const b = skBase(sk); if (SKIN_EXT[b]) return AU[b + 'Shot'](pos, local, id); if (b === 'wood') return AU.woodShot(pos, local, id); if (b === 'cyber') return AU.cyberShot(pos, local, id); if (b === 'ice') return AU.iceShot(pos, local, id); if (b === 'water') return AU.waterShot(pos, local, id); if (b === 'void') AU.voidShot(pos, local, id); else if (b === 'fire') AU.fireShot(pos, local, id); else AU.boltShot(pos, local, id); }
 function skinSwingSnd(sk, pos, local) { const b = skBase(sk); if (SKIN_EXT[b]) return AU[b + 'Swing'](pos, local); if (b === 'wood') return AU.woodSwing(pos, local); if (b === 'cyber') return AU.cyberSwing(pos, local); if (b === 'ice') return AU.iceSwing(pos, local); if (b === 'water') return AU.waterSwing(pos, local); if (b === 'void') AU.voidSwing(pos, local); else if (b === 'fire') AU.fireSwing(pos, local); else AU.knifeZap(pos, local); }
 function skinOnKill(killer, victim, info, roundEnd) {
   if (!info || !info.sk || !killer || killer === victim) return;
