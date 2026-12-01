@@ -194,6 +194,7 @@ h3.sec{font-size:13px;color:#9aa4ad;margin-bottom:8px;letter-spacing:1px}
 .pl{display:flex;align-items:center;gap:6px;font-size:14px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .pl em{color:#ffd24a;font-style:normal;font-size:12px}.pl.empty{color:#666}
 .pl button{margin-left:auto;background:#2a2f35;border:1px solid #3b424a;color:#ddd;font-size:11px;padding:2px 8px;border-radius:3px;cursor:pointer;font-family:inherit}
+.pl button+button{margin-left:4px}.pl button.out{background:#4a2326;border-color:#7a3a3f;color:#ffb3b8}
 .hint{font-size:12px;color:#9aa4ad;align-self:center}
 .btn:disabled{opacity:.45;cursor:default}
 #sc-alive{font-size:11px;letter-spacing:1px;color:#fff;margin-top:1px}
@@ -1059,7 +1060,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 166; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 167; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -8356,7 +8357,7 @@ function netReset() {
 function netHost(mode) {
   if (mode === true) mode = 'local'; if (!mode) mode = 'p2p';
   AU.init(); netReset(); saveName();
-  NET.host = true; NET.id = 'h'; NET.mode = mode;
+  NET.host = true; NET.id = 'h'; NET.mode = mode; NET.banned = new Set();
   const startLobby = (code) => {
     NET.code = code; NET.connected = true;
     NET.lobby = { size: NET.lobby.size || 1, players: [{ id: 'h', name: NET.name, team: 0 }] };
@@ -8418,6 +8419,8 @@ function hostRecv(m) {
   if (m.t === 'hello') {
     const L = NET.lobby;
     if (m.ver !== NET_VER) { rawSend(m.from, { t: 'reject', from: 'h', to: m.from, why: '방장과 게임 파일 버전이 달라요. 방장도 나도 가장 새 게임 파일(index.html)로 다시 받아서 열어 주세요' }); netStatus('버전이 다른 게임 파일로 누가 들어오려고 했어요. 모두 새 파일로 받아야 해요', 'bad'); return; }
+    if (m.sid) (NET.sids = NET.sids || {})[m.from] = m.sid; // 기기·계정 번호 (추방한 사람이 다시 못 들어오게)
+    if (NET.banned && (NET.banned.has(m.from) || (m.sid && NET.banned.has('s:' + m.sid)))) { rawSend(m.from, { t: 'reject', from: 'h', to: m.from, why: '방장이 내보내서 이 방에는 다시 들어갈 수 없어요' }); return; }
     if (L.players.find(p => p.id === m.from)) { rawSend(m.from, { t: 'welcome', from: 'h', to: m.from }); rawSend(m.from, { t: 'lobby', lobby: L, from: 'h', to: m.from }); return; }
     if (NET.active) { rawSend(m.from, { t: 'reject', from: 'h', to: m.from, why: '이미 게임이 시작됐어요' }); return; }
     if (L.ffa) { // 개인전: 4자리(데스매치는 10자리), 꽉 찼으면 AI 자리를 사람에게
@@ -8476,6 +8479,26 @@ function ensureBot(id, name, team) {
   b.name = name; b.team = team; return b;
 }
 function broadcastLobby() { renderLobby(); const m = { t: 'lobby', lobby: NET.lobby, from: 'h', to: '*' }; rawSend('*', m); }
+// ---- 방장: 추방 (이 방에는 다시 못 들어와요) ----
+function netKick(id) {
+  if (!NET.host) return;
+  const p = NET.lobby.players.find(x => x.id === id); if (!p || p.bot || id === 'h') return;
+  if (!confirm(`${p.name} 님을 방에서 내보낼까요?\n(이 방에는 다시 못 들어와요)`)) return;
+  (NET.banned = NET.banned || new Set()).add(id); if (NET.sids && NET.sids[id]) NET.banned.add('s:' + NET.sids[id]);
+  rawSend(id, { t: 'kicked', from: 'h', to: id });
+  const c = NET.conns[id];
+  playerLeft(id);
+  if (NET.lobby.ffa && !NET.active) { ffaTeams(NET.lobby); broadcastLobby(); }
+  setTimeout(() => { try { c && c.close(); } catch (e) {} }, 400);
+  try { HUD.toast(`${p.name} 님을 내보냈어요`); } catch (e) {}
+}
+function netKicked() { // 내가 추방당했을 때
+  clearInterval(NET.helloTimer);
+  const was = NET.active;
+  NET.connected = false; NET.kicked = true;
+  if (was) { HUD.message('방장이 방에서 내보냈어요', '처음 화면으로 돌아가요', 3, 'lose'); setTimeout(() => { netReset(); goMenu(); }, 2500); }
+  else { netReset(); NET.lobby = { size: 1, players: [] }; renderLobby(); netStatus('방장이 방에서 내보냈어요', 'bad'); }
+}
 function playerLeft(id) {
   const L = NET.lobby, p = L.players.find(x => x.id === id);
   delete NET.conns[id];
@@ -8499,7 +8522,7 @@ function netJoin(code) {
   // 참가 인사: 방장이 받았다고 답할 때까지 1초마다 다시 보내요 (첫 메시지가 사라지는 경우 대비)
   NET.welcomed = false;
   const hello = () => {
-    NET.connected = true; netSend({ t: 'hello', name: NET.name, ver: NET_VER }, 'h');
+    NET.connected = true; netSend({ t: 'hello', name: NET.name, ver: NET_VER, sid: (typeof SOC !== 'undefined' && SOC.data.id) || '' }, 'h');
     clearInterval(NET.helloTimer); let n = 0;
     NET.helloTimer = setInterval(() => { if (NET.welcomed || !NET.connected || ++n > 20) { clearInterval(NET.helloTimer); if (!NET.welcomed && NET.connected && n > 20) netStatus('방장에게서 답이 없어요. 코드가 맞는지, 방장이 방 화면을 켜 두었는지 확인해 주세요', 'bad'); return; } netSend({ t: 'hello', name: NET.name, ver: NET_VER }, 'h'); }, 1000);
   };
@@ -8588,7 +8611,7 @@ function renderLobby() {
   const col = (team) => {
     const ps = L.players.filter(p => p.team === team);
     let h = `<div class="tcol t${team}"><h4 style="color:${TEAM_COLOR[team]}">${TEAM_NAME[team]} 팀 <small>${ps.length}/${L.size}</small></h4>`;
-    for (const p of ps) h += `<div class="pl">${p.id === 'h' ? '👑 ' : p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === me ? ' <em>(나)</em>' : ''}${host ? (p.bot ? `<button data-kick="${p.id}">AI 빼기</button>` : '') + `<button data-swap="${p.id}">팀 바꾸기</button>` : ''}</div>`;
+    for (const p of ps) h += `<div class="pl">${p.id === 'h' ? '👑 ' : p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === me ? ' <em>(나)</em>' : ''}${host ? (p.bot ? `<button data-kick="${p.id}">AI 빼기</button>` : (p.id !== 'h' ? `<button data-out="${p.id}" class="out">추방</button>` : '')) + `<button data-swap="${p.id}">팀 바꾸기</button>` : ''}</div>`;
     for (let i = ps.length; i < L.size; i++) h += `<div class="pl empty">빈 자리${host && L.players.length < 8 ? `<button data-addbot="${team}">＋ AI 넣기</button>` : ''}</div>`;
     return h + '</div>';
   };
@@ -8596,7 +8619,7 @@ function renderLobby() {
     const maps = L.dm ? MAP_LIST.dm : ffaMaps(), cur = L.map && maps.includes(L.map) ? L.map : 'random', N = L.dm ? DM_MAX : 4;
     const mapBtns = [`<button class="${cur === 'random' ? 'on' : ''}" data-map="random" ${host ? '' : 'disabled'}>랜덤</button>`].concat(maps.map(id => `<button class="${cur === id ? 'on' : ''}" data-map="${id}" ${host ? '' : 'disabled'}>${MAP_DEFS[id].name}</button>`)).join('');
     let col = `<div class="tcol" style="flex:1"><h4 style="color:#ffd24a">${L.dm ? '데스매치' : '개인전'} <small>${L.players.length}/${N} · ${L.dm ? `모두가 적 · 죽으면 ${DM_RESP}초 뒤 부활 · ${DM_KILLS}킬 먼저 하면 승리` : '모두가 적이에요'}</small></h4>`;
-    for (const p of L.players) col += `<div class="pl">${p.id === 'h' ? '👑 ' : p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === me ? ' <em>(나)</em>' : ''}${host && p.bot ? `<button data-kick="${p.id}">AI 빼기</button>` : ''}</div>`;
+    for (const p of L.players) col += `<div class="pl">${p.id === 'h' ? '👑 ' : p.bot ? '🤖 ' : ''}${esc(p.name)}${p.id === me ? ' <em>(나)</em>' : ''}${host && p.bot ? `<button data-kick="${p.id}">AI 빼기</button>` : ''}${host && !p.bot && p.id !== 'h' ? `<button data-out="${p.id}" class="out">추방</button>` : ''}</div>`;
     for (let i = L.players.length; i < N; i++) col += `<div class="pl empty">빈 자리${host ? `<button data-addbot="0">＋ AI 넣기</button>` : ''}</div>`;
     col += '</div>';
     const ok2 = L.players.length >= 2;
@@ -8742,6 +8765,7 @@ function netRecv(m) {
     case 'welcome': NET.welcomed = true; clearInterval(NET.helloTimer); NET.connected = true; netStatus('들어왔어요! 방장이 시작하길 기다려요', 'ok'); break;
     case 'ping': if (m.ts !== undefined && !(NET.host && m.to === '*' && false)) netSend({ t: 'pong', ts: m.ts }, from); break;
     case 'pong': { const rtt = performance.now() - m.ts; if (rtt >= 0 && rtt < 10000) { NET.rtt = NET.rtt ? NET.rtt * 0.7 + rtt * 0.3 : rtt; NET.rttAt = performance.now(); } break; }
+    case 'kicked': if (!NET.host && from === 'h') netKicked(); break;
     case 'reject': clearInterval(NET.helloTimer); netStatus(m.why || '들어갈 수 없어요', 'bad'); NET.connected = false; break;
     case 'lobby': if (!NET.host) { NET.welcomed = true; clearInterval(NET.helloTimer); NET.lobby = m.lobby; renderLobby(); } break;
     case 'round': if (!NET.host) applyRound(m); break;
@@ -8976,6 +9000,7 @@ function setupMP() {
     if (t.dataset.armor !== undefined) { L.armor = +t.dataset.armor; SETTINGS.armor = L.armor; try { saveSettings && saveSettings(); } catch (e) {} broadcastLobby(); }
     if (t.dataset.swap) { const p = L.players.find(x => x.id === t.dataset.swap); if (p) { p.team = 1 - p.team; autoSize(); broadcastLobby(); } }
     if (t.dataset.addbot !== undefined) addBot(+t.dataset.addbot);
+    if (t.dataset.out) { netKick(t.dataset.out); return; }
     if (t.dataset.kick) { L.players = L.players.filter(x => x.id !== t.dataset.kick); if (L.ffa) ffaTeams(L); broadcastLobby(); }
     if (t.id === 'mp-fillbots') fillBots();
     if (t.id === 'mp-startgame') { netStartGame(); lockPointer(); }
