@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 154; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 155; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5282,6 +5282,11 @@ function applyBulletDamage(b, victim, part, hp, dir) {
   if (part !== 'head' && b.st.def.cat === 'SR') { // 저격총 몸샷: 조끼 없으면 2방, 조끼 있으면 레벨만큼 더 버텨요 (1·2레벨 3방, 3레벨 4방)
     dmg = MAX_HP / 2;
     if (part === 'torso' && victim.vest.lv > 0) dmg *= 1 - ARMOR.vest.red[victim.vest.lv] * 0.75;
+  }
+  if (part === 'leg' && b.st.def.cat !== 'XB') { // 다리는 언제나 몸통보다 덜 아파요 (조끼를 입어도): 같은 총알이 몸통에 맞았을 때의 85%를 넘지 않게
+    const vr = victim.vest.lv > 0 ? ARMOR.vest.red[victim.vest.lv] : 0;
+    const torso = b.st.def.cat === 'SR' ? MAX_HP / 2 * (1 - vr * 0.75) : base * (c.body || 1) * (1 - vr);
+    dmg = Math.min(dmg, torso * 0.85);
   }
   if (b.st.def.cat === 'XB') { // 석궁: 머리 한 방, 몸 두 방, 다리 세 방 (헬멧·조끼 상관없이)
     dmg = head ? MAX_HP : part === 'leg' ? MAX_HP / 3 : MAX_HP / 2;
