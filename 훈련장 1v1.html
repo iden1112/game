@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 155; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 156; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2024,6 +2024,16 @@ const AU = (() => {
       if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.8 : 0.5) * s.vol;
       const w = longNoise(out, t, 0.25, 'bandpass', 1200, 1.5, v * 0.45, 0.03); if (w) { w.frequency.setValueAtTime(600, t); w.frequency.exponentialRampToValueAtTime(2200, t + 0.12); w.frequency.exponentialRampToValueAtTime(800, t + 0.25); }
       this.candyPop(null, 0.4 * v);
+    },
+    candySqueak(vol = 1) { // 뿅망치 "뿅!" (장난감 삑삑이처럼 두 번 떨리며 올라갔다 내려와요)
+      if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); o.type = 'square';
+      o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(1250, t + 0.05); o.frequency.exponentialRampToValueAtTime(900, t + 0.16);
+      l.frequency.value = 22; lg.gain.value = 60; l.connect(lg); lg.connect(o.frequency);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16 * vol, t + 0.01); g.gain.setValueAtTime(0.16 * vol, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(f); f.connect(g); g.connect(out); [o, l].forEach(x => { x.start(t); x.stop(t + 0.22); });
+      tone(out, t, 0.08, 180, 90, 0.25 * vol);                                                // 퐁 (말랑하게 부딪히는 소리)
     },
     candyPop(pos, vol = 1) { // 뿅!
       if (!ctx) return; const s = spatial(pos); if (s.dist > 80) return; const out = chain(s), t = ctx.currentTime, v = vol * Math.max(0.3, s.vol), f = rand(380, 560);
@@ -5564,7 +5574,7 @@ class Actor {
       if (h && h.s < bs) { bs = h.s; best = a; bp = h.part; }
     }
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
-    if (this.isPlayer) { AU.punch(!!best); if (knifeSkinOf(this)) { skinSwingSnd(knifeSkinOf(this), null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } }
+    if (this.isPlayer) { const ksk = knifeSkinOf(this), toy = ksk && skBase(ksk) === 'candy'; if (!toy || !best) AU.punch(!!best); if (ksk) { skinSwingSnd(ksk, null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } if (toy && best) AU.candySqueak(1); } // 뿅망치는 맞히면 칼 소리 대신 뿅!
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch', k: stab ? 1 : 0, sd: this.punchSide ? 1 : 0 }, '*', this.isPlayer ? NET.id : this.netId);
     if (best) {
       // 뒤에서 찌르면 데미지 2배 (상대가 보는 방향의 반대쪽에서 맞혔을 때)
@@ -6055,7 +6065,7 @@ function buildViewmodel() {
       // 아래팔은 칼과 같이 돌지 않고, 화면 오른쪽 아래(어깨)에서 손목까지 늘 이어져요 (휘두르거나 자세히 볼 때 팔이 튀어나오지 않게)
       VM.kFore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1, 10), vmSleeve); g.add(VM.kFore);
     }
-    const k = makeKnifeModel(skinFor('knife'), iceLong()); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : k.userData.axe ? 1.3 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = VM.kTL; if (k.userData.axe) k.rotation.set(VM.kTL, 0, Math.PI); hand.add(k); // 칼날이 앞쪽 살짝 위로
+    const k = makeKnifeModel(skinFor('knife'), iceLong()); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : k.userData.axe ? 1.3 : k.userData.hammer ? 1.15 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = VM.kTL; if (k.userData.axe) k.rotation.set(VM.kTL, 0, Math.PI); hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -12417,7 +12427,7 @@ function kitFinBursts(F, dt) { F.bursts = F.bursts.filter(B => kitBurstTick(B, d
 // 총: 반짝이는 사탕 (딸기 줄무늬 + 알록달록 스프링클 + 젤리 구슬) / 칼 = 지팡이 사탕 단검
 // 마무리: 쓰러진 자리에서 거대한 막대사탕이 쑥 솟고, 포장 사탕이 비처럼 쏟아지고 스프링클 폭죽이 펑펑
 // 자세히 보기: 총이 젤리처럼 말랑말랑 흔들리고 사탕·스프링클이 뿅뿅 튀어나와요
-SKIN_DEFS.candy = { name: '사탕', icon: '🍬', guns: ['bizon', 'js9', 's1897', 'qbz', 'p18c', 'knife'], price: 40, col: '#ff8ac8', desc: '거대한 막대사탕이 솟고 사탕 비 + 스프링클 폭죽 · 칼은 지팡이 사탕' };
+SKIN_DEFS.candy = { name: '사탕', icon: '🍬', guns: ['bizon', 'js9', 's1897', 'qbz', 'p18c', 'knife'], price: 40, col: '#ff8ac8', desc: '거대한 막대사탕이 솟고 사탕 비 + 스프링클 폭죽 · 칼은 뿅망치' };
 Object.assign(SKIN_GUN_NAME, { bizon: 'PP-19 Bizon', js9: 'JS9', s1897: 'S1897', qbz: 'QBZ', p18c: 'P18C' });
 SKIN_CH.candy = {
   '': { name: '딸기', ui: '#ff8ac8', stripe: [1.0, 0.42, 0.68], base: 0xff4f9a, baseE: 0x401020, mid: 0xfff2f8, midE: 0x30202a, acc: 0x6fe8cc, accE: 0x0a4a3c, en: 0xffe25a, enE: 0xb08a00,
@@ -12476,16 +12486,21 @@ function candyWrapGun(g, sk) {
   for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 1.25; pts.push(new V3(0, y - 0.025 + Math.cos(a) * 0.025 * -1 + 0.025, K.z1 + Math.sin(a) * 0.025 - 0.005)); }
   kitMesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.006, 8, false), M.base).position.y = 0;
 }
-// 지팡이 사탕 단검: 줄무늬 손잡이(끝이 갈고리), 젤리 코등이, 투명한 딱딱한 사탕 칼날
+// 뿅망치: 줄무늬 사탕 손잡이 + 빨간 주름 몸통 + 노란 양쪽 머리 (맞히면 뿅!)
 function buildCandyKnife(sk) {
-  const M = getSkinMats(sk), g = new THREE.Group();
-  const pts = [new V3(0, 0, -0.03), new V3(0, 0, 0.06), new V3(0, 0.0, 0.1)]; for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI; pts.push(new V3(0, 0.022 - Math.cos(a) * 0.022, 0.1 + Math.sin(a) * 0.022)); }
-  kitMesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.013, 10, false), M.base, 0, 0, 0, 2);
-  kitMesh(g, new THREE.SphereGeometry(0.024, 14, 10), M.gummy, 0, 0, -0.035, 2).scale.set(1.3, 0.8, 0.6);
-  const bl = kitMesh(g, new THREE.BoxGeometry(0.007, 0.032, 0.15), M.glass, 0, 0.002, -0.115, 2);
-  kitMesh(g, bladeTipGeo(0.05, 0.032, 0.007), M.glass, 0, 0.002, -0.19, 2);
-  for (let i = 0; i < 5; i++) kitMesh(g, new THREE.SphereGeometry(0.0035, 6, 4), M.energy, rand(-0.004, 0.004), rand(-0.01, 0.012), -0.06 - i * 0.03, 2); // 칼날 속 반짝이 알갱이
-  g.userData.candy = true; return g;
+  const M = getSkinMats(sk), P = skPal(sk), g = new THREE.Group(), HZ = -0.2;
+  const toy = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.28, metalness: 0.02, emissive: c, emissiveIntensity: 0.12, envMap: kitEnvMap('#ffe6f2', '#ffffff', '#d8a8c0'), envMapIntensity: 0.4 });
+  const red = toy(P.hammer || 0xff3a5a), yel = toy(P.hammer2 || 0xffd23a);
+  kitMesh(g, new THREE.CylinderGeometry(0.011, 0.012, 0.3, 12), M.base, 0, 0, -0.045, 2).rotation.x = Math.PI / 2;   // 줄무늬 손잡이
+  kitMesh(g, new THREE.SphereGeometry(0.015, 12, 10), yel, 0, 0, 0.105, 2);                                            // 손잡이 끝 동그라미
+  const head = new THREE.Group(); head.position.set(0, 0, HZ); g.add(head);                                            // 머리 (좌우로 길게)
+  const bel = kitMesh(head, new THREE.CylinderGeometry(0.036, 0.036, 0.075, 20), red, 0, 0, 0, 2); bel.rotation.z = Math.PI / 2; // 빨간 주름 몸통
+  for (let i = -3; i <= 3; i++) { const r = kitMesh(head, new THREE.TorusGeometry(0.037, 0.004, 6, 20), red, i * 0.011, 0, 0, 2); r.rotation.y = Math.PI / 2; }
+  for (const s of [-1, 1]) { const cap = kitMesh(head, new THREE.CylinderGeometry(0.042, 0.042, 0.022, 20), yel, s * 0.048, 0, 0, 2); cap.rotation.z = Math.PI / 2;
+    const face = kitMesh(head, new THREE.SphereGeometry(0.042, 20, 8, 0, Math.PI * 2, 0, 0.5), yel, s * 0.059, 0, 0, 2); face.rotation.z = -s * Math.PI / 2; }
+  kitMesh(head, new THREE.CylinderGeometry(0.016, 0.016, 0.012, 12), yel, 0, -0.04, 0, 2);                           // 손잡이 꽂는 곳
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, st = kitMesh(head, new THREE.OctahedronGeometry(0.006, 0), M.energy, Math.cos(a) * 0.0, Math.sin(a) * 0.0375, Math.cos(a) * 0.0375, 2); st.position.x = (i % 2 ? 1 : -1) * 0.018; } // 별 장식
+  g.userData.candy = true; g.userData.hammer = true; return g;
 }
 // 스프링클(막대 모양 가루) · 포장 사탕 그림
 function candySprTex() { return kitTex('spr', 32, 32, (x) => { x.fillStyle = '#fff'; x.translate(16, 16); x.rotate(0.7); x.beginPath(); x.moveTo(-10, -3.5); x.lineTo(10, -3.5); x.arc(10, 0, 3.5, -1.57, 1.57); x.lineTo(-10, 3.5); x.arc(-10, 0, 3.5, 1.57, 4.71); x.fill(); }); }
@@ -12558,7 +12573,7 @@ function candyInspectTick(k, dt, w, p) {
   for (const q of INSP.pops) { if (!q.on) continue; q.t += dt; q.v.y -= 1.4 * dt; q.m.position.addScaledVector(q.v, dt); q.m.rotation.x += q.w.x * dt; q.m.rotation.y += q.w.y * dt; q.m.scale.setScalar(0.045 * Math.min(1, q.t * 6) * (q.t > 1.2 ? Math.max(0, 1 - (q.t - 1.2) * 3) : 1) + 0.0001); if (q.t > 1.6) { q.on = false; q.m.visible = false; } }
   INSP.cBursts = INSP.cBursts.filter(B => kitBurstTick(B, dt) || (B.P.parent && B.P.parent.remove(B.P), false));
 }
-SKIN_EXT.candy = { mats: candyMats, wrap: candyWrapGun, knife: buildCandyKnife, knifeName: '지팡이 사탕', finisher: candyFinisher, tick: candyTick, inspInit: candyInspectInit, inspTick: candyInspectTick,
+SKIN_EXT.candy = { mats: candyMats, wrap: candyWrapGun, knife: buildCandyKnife, knifeName: '뿅망치', finisher: candyFinisher, tick: candyTick, inspInit: candyInspectInit, inspTick: candyInspectTick,
   swing: (actor, kind, side, KP, sk) => fireSwingFx(actor, kind, side, KP, sk, 'candy'), bg: 'radial-gradient(ellipse at center,#ffd0ea 0%,#5a1a40 75%)' };
 
 // ================= 👑 황금 스킨 =================
