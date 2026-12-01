@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 165; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 166; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -9872,12 +9872,14 @@ function socAccount(uid) {
       SOC.data.id = aid; SOC.data.acct = uid; SOC.data.reg = false; socSave(); socReconnect();
     }
     for (let i = 0; i < 40 && !SOC.ok; i++) await new Promise(r => setTimeout(r, 200));
-    const a = await socPeek('acct/' + uid, 4000);
+    let all = await socPeekBest('acct/' + uid, 5000);
+    if (!all) { await new Promise(r => setTimeout(r, 1500)); all = await socPeekBest('acct/' + uid, 5000); } // 못 받으면 한 번 더
+    const a = typeof cloudPickAcct === 'function' ? cloudPickAcct(all || [], uid) : (all && all[0]);
     if (a) {
       if (a.nick && (!SOC.data.nick || (a.nickTs || 0) > (SOC.data.nickTs || 0))) { SOC.data.nick = a.nick; SOC.data.nickTs = a.nickTs || 0; applyNick(a.nick); } // 다른 컴퓨터에서 바꾼 닉네임
       for (const f of a.friends || []) { const o = friendById(f.id); if (!o) SOC.data.friends.push({ id: f.id, nick: f.nick }); }
     }
-    if (typeof cloudLogin === 'function') cloudLogin(a); // 계정에 저장된 설정·총 구성 쓰기 (이 컴퓨터엔 저장 안 해요)
+    if (typeof cloudLogin === 'function') cloudLogin(a, uid); // 계정에 저장된 설정·총 구성 쓰기 (이 컴퓨터엔 저장 안 해요)
     SOC.acctReady = true; socSave(); socAcctPush(true); socReconnect(); socUI();
   })();
   return SOC.acctP;
@@ -9916,7 +9918,7 @@ function socSubscribe(c) {
   if (!SOC.data.nick || !SOC.data.reg || !authUid()) return; // 회원만 서버에 닉네임을 올려요
   const me = SOC.data.id;
   try {
-    const t = ['req/' + nkey(SOC.data.nick) + '/+', 'acc/' + me + '/+', 'inv/' + me, 'dm/' + me, 'gift/' + me + '/+'].concat(...SOC.data.friends.map(friendTopics));
+    const t = ['req/' + nkey(SOC.data.nick) + '/+', 'acc/' + me + '/+', 'inv/' + me, 'dm/' + me, 'gift/' + me + '/+', 'acct/' + authUid()].concat(...SOC.data.friends.map(friendTopics));
     c.cl.subscribe(t.map(x => SOC.P + x), { qos: 1 });
     c.cl.publish(SOC.P + 'on/' + me, JSON.stringify({ on: 1, ts: Date.now() }), { retain: true, qos: 1 });
     c.cl.publish(SOC.P + 'u/' + me, JSON.stringify({ nick: SOC.data.nick, ts: Date.now() }), { retain: true, qos: 1 }); // 내 지금 이름 (친구들이 이걸 보고 이름을 바꿔요)
@@ -9939,6 +9941,8 @@ function addFriend(id, nick) {
 function socMsg(t, m) {
   const parts = t.split('/'), kind = parts[0];
   if (SOC.waits.has(t) && m) { SOC.waits.get(t)(m); SOC.waits.delete(t); }
+  if (SOC.collect && SOC.collect.has(t) && m) SOC.collect.get(t)(m);
+  if (kind === 'acct' && parts[1] === authUid() && m && SOC.acctReady) { if (typeof cloudMergeIn === 'function') cloudMergeIn(m); return; } // 다른 컴퓨터에서 바뀐 스킨 합치기
   if (kind === 'gift' && parts[1] === SOC.data.id) { if (typeof adminGiftRecv === 'function') adminGiftRecv(t, m); return; } // 관리자 포인트 선물
   if (!SOC.data.nick) return;
   const me = SOC.data.id;
@@ -9974,6 +9978,18 @@ function socMsg(t, m) {
   }
 }
 // 남겨진(retained) 메시지 하나 읽기: 있으면 그 값, 없으면 null
+// 서버 두 곳 모두에서 받아 보고 가장 최근 것을 골라요 (한쪽 서버에 옛날 자료가 남아 있을 수 있어서)
+function socPeekBest(topic, ms = 4000) {
+  return new Promise((res) => {
+    if (!SOC.ok) { res(undefined); return; }
+    SOC.collect = SOC.collect || new Map();
+    const got = []; let done = false;
+    const fin = () => { if (done) return; done = true; SOC.collect.delete(topic); if (!topic.startsWith('acct/')) socUnsub(topic); res(got.length ? got : null); }; // 계정 주제는 계속 듣고 있어요
+    SOC.collect.set(topic, (m) => { got.push(m); if (got.length >= socLive().length) setTimeout(fin, 150); });
+    socSub(topic);
+    setTimeout(fin, ms);
+  });
+}
 function socPeek(topic, ms = 3500) {
   return new Promise((res) => {
     if (!SOC.ok) { res(undefined); return; }
@@ -10594,8 +10610,55 @@ const CLOUD_SKIP = new Set(['nick']); // 닉네임은 따로 (계정 닉네임)
 const CLOUD = { on: false };
 function cloudSettings() {
   if (!CLOUD.on) return {}; // 계정 설정을 불러오기 전엔 보내지 않아요
+  skinStamp();
   const s = {}; for (const k in SETTINGS) if (!CLOUD_SKIP.has(k)) s[k] = SETTINGS[k];
-  return { settings: s, loadout: LOADOUT, setTs: Date.now() };
+  const out = { settings: s, loadout: LOADOUT, setTs: Date.now() };
+  cloudBackup(out);
+  return out;
+}
+// ================= 스킨 안 사라지게 =================
+// 계정 자료는 공개 서버 두 곳에 남겨 두는데, 가끔 한쪽에 옛날 자료가 남거나 늦게 와요.
+// 그래서 ① 두 서버 자료 + 이 컴퓨터에 둔 계정 백업을 모두 합쳐요: 산 스킨·색은 '하나라도 있으면 가진 것'
+// ② 포인트·끼운 스킨은 가장 최근에 스킨이 바뀐 자료(skins.ts) 걸 써요 ③ 로그인한 동안 다른 컴퓨터 자료가 오면 또 합쳐요
+const skinKey = (s) => { try { const c = Object.assign({}, s); delete c.ts; return JSON.stringify(c); } catch (e) { return ''; } };
+function skinStamp() { // 스킨 자료가 바뀌었으면 시간 찍기
+  const s = SETTINGS.skins; if (!s || typeof s !== 'object') return;
+  const k = skinKey(s); if (CLOUD.skK !== undefined && k !== CLOUD.skK) s.ts = Date.now(); CLOUD.skK = k;
+}
+function skinMerge(a, b) { // 두 스킨 자료 합치기
+  if (!a || typeof a !== 'object') return b && typeof b === 'object' ? JSON.parse(JSON.stringify(b)) : b;
+  if (!b || typeof b !== 'object') return JSON.parse(JSON.stringify(a));
+  const nw = (+b.ts || 0) > (+a.ts || 0) ? b : a, r = JSON.parse(JSON.stringify(nw));
+  r.own = [...new Set([...(a.own || []), ...(b.own || [])])];
+  r.chOwn = [...new Set([...(a.chOwn || []), ...(b.chOwn || [])])];
+  r.gifts = Object.assign({}, a.gifts || {}, b.gifts || {});
+  if (a.inf || b.inf) r.inf = true;
+  r.ts = Math.max(+a.ts || 0, +b.ts || 0);
+  return r;
+}
+const bakKey = (uid) => 'tg1v1_acctbak_' + uid;
+function cloudBackup(out) { const uid = authUid(); if (!uid) return; try { localStorage.setItem(bakKey(uid), JSON.stringify({ settings: out.settings, loadout: out.loadout, setTs: out.setTs })); } catch (e) {} }
+function cloudPickAcct(list, uid) { // 서버 자료들 중 가장 최근 것 + 모든 스킨 합치기
+  let bak = null; try { bak = JSON.parse(localStorage.getItem(bakKey(uid)) || 'null'); } catch (e) {}
+  const all = list.filter(x => x && typeof x === 'object');
+  const withSet = all.concat(bak && bak.settings ? [bak] : []).filter(x => x.settings);
+  if (!all.length && !withSet.length) return null;
+  const base = JSON.parse(JSON.stringify(all.slice().sort((p, q) => (q.ts || 0) - (p.ts || 0))[0] || {}));
+  if (!base.settings && withSet.length) { const nb = withSet.slice().sort((p, q) => (q.setTs || 0) - (p.setTs || 0))[0]; base.settings = JSON.parse(JSON.stringify(nb.settings)); base.loadout = nb.loadout; }
+  let sk = null; for (const x of withSet) sk = skinMerge(sk, x.settings.skins);
+  if (base.settings && sk) base.settings.skins = sk;
+  return base;
+}
+// 로그인한 동안 서버에서 계정 자료가 오면(다른 컴퓨터·다른 서버): 스킨만 합치고, 내 게 더 많으면 다시 올려요
+function cloudMergeIn(m) {
+  if (!CLOUD.on || !m || !m.settings || !m.settings.skins) return;
+  const mine = SETTINGS.skins, merged = skinMerge(mine, m.settings.skins);
+  if (skinKey(merged) !== skinKey(mine) || (+merged.ts || 0) !== (+(mine && mine.ts) || 0)) {
+    const cur = SETTINGS.skins; for (const k of Object.keys(cur)) delete cur[k]; Object.assign(cur, merged);
+    CLOUD.skK = skinKey(cur);
+    try { skinMenuLabel(); skinRefreshPlayer(); if ($('skinshop').style.display !== 'none') renderSkinShop(); } catch (e) {}
+  }
+  if (skinKey(merged) !== skinKey(m.settings.skins)) socAcctPush(); // 서버 쪽에 빠진 게 있으면 채워 넣어요
 }
 const LOADOUT_DEFAULT = JSON.parse(JSON.stringify(LOADOUT_BASE));
 {
@@ -10624,9 +10687,12 @@ const LOADOUT_DEFAULT = JSON.parse(JSON.stringify(LOADOUT_BASE));
     refreshSettingsUI();
   };
   // 로그인 (계정 정보를 다 불러온 뒤): 계정 설정이 있으면 쓰고, 없으면 지금 설정을 계정의 첫 설정으로 올려요
-  window.cloudLogin = function (a) {
+  window.cloudLogin = function (a, uid) {
     if (a && a.settings) { setAll(a.settings, a.loadout); try { HUD.toast('계정에 저장된 설정을 불러왔어요'); } catch (e) {} }
-    CLOUD.on = true;
+    CLOUD.skK = skinKey(SETTINGS.skins || {}); CLOUD.on = true;
+    try { skinMenuLabel(); } catch (e) {}
+    // 조금 뒤 서버를 한 번 더 확인해서 늦게 온 자료가 있으면 합쳐요
+    if (uid) for (const ms of [8000, 30000]) setTimeout(async () => { if (!CLOUD.on || authUid() !== uid) return; const l = await socPeekBest('acct/' + uid, 4000); for (const m of l || []) cloudMergeIn(m); }, ms);
   };
   // 로그아웃: 이 컴퓨터의 손님 설정으로 되돌려요
   window.cloudLogout = function () {
@@ -11991,6 +12057,7 @@ function skinRefreshPlayer() {
   ov.addEventListener('click', e => {
     const t = e.target.closest('[data-col],[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
     if (t.dataset.col) { SKSHOP.col = t.dataset.col; const s0 = skinData(), ks = skinKeys().filter(k => k.startsWith(t.dataset.col + ':') && (SKSHOP.mode !== 'locker' || s0.own.includes(k))); if (ks[0]) SKSHOP.sel = ks[0]; SKSHOP.prevCh = null; renderSkinShop(); skinPreview(); return; }
+    if ((t.dataset.ch || t.dataset.buy || t.dataset.eq) && window.__authUid && !CLOUD.on) { HUD.toast('계정 스킨을 불러오는 중이에요. 잠깐만 기다려 주세요'); return; } // 불러오기 전에 사면 손님 자료에 들어가서 사라졌어요
     const s = skinData();
     if (t.dataset.ch) { // 크로마: 가진 색은 바로 바꾸고, 잠긴 색은 먼저 미리 보기 → 한 번 더 누르면 포인트로 사요
       const [key, c] = t.dataset.ch.split('|'), cn = SKIN_CH[key.split(':')[0]][c].name, own = s.own.includes(key);
