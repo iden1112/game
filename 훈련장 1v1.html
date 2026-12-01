@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 160; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 161; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -9869,7 +9869,7 @@ function socSubscribe(c) {
   if (!SOC.data.nick || !SOC.data.reg || !authUid()) return; // 회원만 서버에 닉네임을 올려요
   const me = SOC.data.id;
   try {
-    const t = ['req/' + nkey(SOC.data.nick) + '/+', 'acc/' + me + '/+', 'inv/' + me, 'dm/' + me].concat(...SOC.data.friends.map(friendTopics));
+    const t = ['req/' + nkey(SOC.data.nick) + '/+', 'acc/' + me + '/+', 'inv/' + me, 'dm/' + me, 'gift/' + me + '/+'].concat(...SOC.data.friends.map(friendTopics));
     c.cl.subscribe(t.map(x => SOC.P + x), { qos: 1 });
     c.cl.publish(SOC.P + 'on/' + me, JSON.stringify({ on: 1, ts: Date.now() }), { retain: true, qos: 1 });
     c.cl.publish(SOC.P + 'u/' + me, JSON.stringify({ nick: SOC.data.nick, ts: Date.now() }), { retain: true, qos: 1 }); // 내 지금 이름 (친구들이 이걸 보고 이름을 바꿔요)
@@ -9892,6 +9892,7 @@ function addFriend(id, nick) {
 function socMsg(t, m) {
   const parts = t.split('/'), kind = parts[0];
   if (SOC.waits.has(t) && m) { SOC.waits.get(t)(m); SOC.waits.delete(t); }
+  if (kind === 'gift' && parts[1] === SOC.data.id) { if (typeof adminGiftRecv === 'function') adminGiftRecv(t, m); return; } // 관리자 포인트 선물
   if (!SOC.data.nick) return;
   const me = SOC.data.id;
   if (kind === 'req' && parts[1] === nkey(SOC.data.nick)) { // 친구 요청이 왔어요 (내 이름 앞으로)
@@ -10060,6 +10061,7 @@ function socJoinInvite(code) {
     const n = b.dataset.n;
     if (b.dataset.act === 'acc') socAccept(n); else if (b.dataset.act === 'dec') socDecline(n);
     else if (b.dataset.act === 'inv') socInvite(n);
+    else if (b.dataset.act === 'pts') adminGive(n);
     else if (b.dataset.act === 'del') { if (confirm(`${friendName(n)} 님을 친구에서 뺄까요?`)) socRemove(n); }
   });
   // 처음 화면·대기실에 '친구' 버튼
@@ -10088,7 +10090,7 @@ function socUI() {
   $('fr-req').innerHTML = h;
   const on = (f) => (SOC.online.get(f.id) || {}).on;
   const list = SOC.data.friends.slice().sort((a, b) => (on(b) ? 1 : 0) - (on(a) ? 1 : 0));
-  $('fr-list').innerHTML = list.length ? list.map(f => `<div class="fr"><span class="dot ${on(f) ? 'on' : ''}"></span><span class="nm">${esc(f.nick)} <small>${!f.id ? '찾는 중…' : on(f) ? '접속 중' : '오프라인'}</small></span><button class="btn" data-act="inv" data-n="${f.id}" ${f.id ? '' : 'disabled'}>방으로 초대</button><button class="btn sub" data-act="del" data-n="${f.id || ''}">삭제</button></div>`).join('')
+  $('fr-list').innerHTML = list.length ? list.map(f => `<div class="fr"><span class="dot ${on(f) ? 'on' : ''}"></span><span class="nm">${esc(f.nick)} <small>${!f.id ? '찾는 중…' : on(f) ? '접속 중' : '오프라인'}</small></span><button class="btn" data-act="inv" data-n="${f.id}" ${f.id ? '' : 'disabled'}>방으로 초대</button>${typeof ADM !== 'undefined' && ADM.me && f.id ? `<button class="btn" data-act="pts" data-n="${f.id}" style="background:#ffd24a;color:#111">포인트 주기</button>` : ''}<button class="btn sub" data-act="del" data-n="${f.id || ''}">삭제</button></div>`).join('')
     : '<div class="hint">아직 친구가 없어요. 위에 친구 닉네임을 넣고 친구 요청을 보내 보세요.</div>';
   const b = $('fr-badge'); if (b) { b.textContent = SOC.reqIn.size; b.style.display = SOC.reqIn.size ? '' : 'none'; }
 }
@@ -13360,6 +13362,59 @@ function pirateInspectTick(k, dt) {
 }
 SKIN_EXT.pirate = { mats: pirateMats, wrap: pirateWrapGun, knife: buildCutlass, knifeName: '커틀러스', finisher: pirateFinisher, tick: pirateTick, inspInit: pirateInspectInit, inspTick: pirateInspectTick,
   swing: (actor, kind, side, KP, sk) => fireSwingFx(actor, kind, side, KP, sk), bg: 'radial-gradient(ellipse at center,#8a5420 0%,#140a02 75%)' };
+
+// ================= 관리자: 친구에게 포인트 바로 보내기 =================
+// 관리자 계정(이메일은 숨긴 값으로 확인)만 친구 목록에 '포인트 주기' 버튼이 생겨요.
+// 보낼 때는 관리자 키로 '서명'해서 보내고, 받는 쪽은 게임 안에 든 공개 키로 진짜 관리자가 보낸 건지 확인해요.
+// (공개 서버라 누구나 메시지를 보낼 수 있어서, 서명이 맞지 않으면 무시해요. 관리자 키는 코드에 없어요)
+const ADMIN_HASH = '6899da3ef9b08af55a07c4ad91527e63d8016bc94245a9a96fd374ee4f0d3f05';
+const ADMIN_PUB = {"kty":"EC","crv":"P-256","x":"smzI64U7wmJTbv52OD3Qe4oy2N_VDxF3hPYTokEfmJc","y":"2i_i2F1ybEFARJGsrZ8-GHCLFHX7K6b9k06-8i4cBjY"};
+const ADM = { me: false, pend: new Map() };
+const b64u = { enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  dec: (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
+async function adminCheck() { // 지금 로그인한 계정이 관리자인지
+  try { let u = authUser(); if (!u || !u.email) { try { u = firebase.auth().currentUser; } catch (e) {} }
+    if (!u || !u.email || !crypto.subtle) { ADM.me = false; return false; }
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.trim().toLowerCase()));
+    ADM.me = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('') === ADMIN_HASH; } catch (e) { ADM.me = false; }
+  try { socUI(); } catch (e) {}
+  return ADM.me;
+}
+setInterval(adminCheck, 4000); setTimeout(adminCheck, 1500);
+async function adminKey() { // 관리자 키 (이 컴퓨터에 한 번만 넣으면 기억해요)
+  let k = ''; try { k = localStorage.getItem('tg1v1_adminkey') || ''; } catch (e) {}
+  if (!k) { k = (prompt('관리자 키를 붙여 넣어 주세요 (TG1- 로 시작해요). 이 컴퓨터에 한 번만 넣으면 돼요.') || '').trim(); if (!k) return null; }
+  const m = /^TG1-([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(k);
+  if (!m || m[2] !== ADMIN_PUB.x || m[3] !== ADMIN_PUB.y) { alert('관리자 키가 맞지 않아요'); try { localStorage.removeItem('tg1v1_adminkey'); } catch (e) {} return null; }
+  try { const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', d: m[1], x: m[2], y: m[3], ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    localStorage.setItem('tg1v1_adminkey', k); return key; } catch (e) { alert('관리자 키를 읽지 못했어요'); return null; }
+}
+async function adminGive(fid) {
+  if (!ADM.me || !fid) return;
+  const key = await adminKey(); if (!key) return;
+  const n = Math.round(+prompt(friendName(fid) + ' 님에게 몇 포인트를 보낼까요? (1~100000)', '100'));
+  if (!(n >= 1 && n <= 100000)) return;
+  const gid = 'a' + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
+  const p = JSON.stringify({ to: fid, pts: n, gid, ts: Date.now(), from: SOC.data.nick || '관리자' });
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(p));
+  socPub('gift/' + fid + '/' + gid, { p, s: b64u.enc(sig) }, true); // 남겨 두기: 친구가 지금 꺼져 있어도 다음에 켜면 받아요
+  socNote(`<b>${esc(friendName(fid))}</b> 님에게 <b>${n}P</b>를 보냈어요`);
+}
+let _admPub = null;
+async function adminGiftRecv(t, m) { // 받은 쪽: 서명 확인 → 한 번만 더하기 → 서버에서 지우기
+  if (!m || !m.p || !m.s) return;
+  try {
+    _admPub = _admPub || await crypto.subtle.importKey('jwk', { ...ADMIN_PUB, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, _admPub, b64u.dec(m.s), new TextEncoder().encode(m.p)); if (!ok) return;
+    const g = JSON.parse(m.p); if (g.to !== SOC.data.id || !(g.pts >= 1 && g.pts <= 100000) || !g.gid) return;
+    if (!CLOUD.on || !SOC.acctReady) { ADM.pend.set(t, m); return; } // 계정 정보를 다 불러온 뒤에 더해요
+    const s = skinData(); s.gifts = s.gifts || {};
+    if (!s.gifts[g.gid]) { s.gifts[g.gid] = 1; if (!s.inf) s.pts += g.pts; saveSettings(); try { skinMenuLabel(); if ($('skinshop').style.display !== 'none') renderSkinShop(); } catch (e) {}
+      socNote(`🎁 <b>${esc(g.from || '관리자')}</b> 님이 <b>${g.pts}P</b>를 보냈어요!`, [], 10); try { AU.retroCoin && AU.retroCoin(); } catch (e) {} }
+    socPub(t, null, true); ADM.pend.delete(t);
+  } catch (e) {}
+}
+setInterval(() => { for (const [t, m] of ADM.pend) adminGiftRecv(t, m); }, 2500);
 
 // ================= 시작 =================
 applyQuality();
