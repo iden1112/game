@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 163; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 164; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -5670,6 +5670,7 @@ class Actor {
     }
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
     if (this.isPlayer) { const ksk = knifeSkinOf(this), toy = ksk && skBase(ksk) === 'candy'; if (!toy || !best) AU.punch(!!best); if (ksk) { skinSwingSnd(ksk, null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } if (toy && best) AU.candySqueak(1); } // 뿅망치는 맞히면 칼 소리 대신 뿅!
+    this.firedN = (this.firedN || 0) + 1; // 공격하면 데스매치 무적이 끝나요
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch', k: stab ? 1 : 0, sd: this.punchSide ? 1 : 0 }, '*', this.isPlayer ? NET.id : this.netId);
     if (best) {
       // 뒤에서 찌르면 데미지 2배 (상대가 보는 방향의 반대쪽에서 맞혔을 때)
@@ -5972,7 +5973,7 @@ class Actor {
   }
   fire() {
     const w = this.w, st = w.stats, def = st.def;
-    w.mag--; this.sinceShot = 0; this.shots++;
+    w.mag--; this.sinceShot = 0; this.shots++; this.firedN = (this.firedN || 0) + 1;
     this.cooldown = def.bolt ? 0.05 : (w.fireMode === 'B' ? def.interval * 0.75 : def.interval);
     if (def.bolt || def.id === 'win94' || def.id === 's1897' || def.id === 'dbs') { this.boltT = def.interval; if (this.isPlayer) setTimeout(() => { AU.bolt(); if (w.sk) AU.skinTick(w.sk, 0, false); }, 10); }
     if (def.cat === 'SG' && def.id !== 's1897' && def.id !== 'dbs') this.cooldown = def.interval;
@@ -6051,6 +6052,7 @@ class Actor {
     const o = this.throwOrigin(new V3()), v = this.throwVelocity(under, new V3());
     const fuse = THROWABLES[type].fuse - Math.max(0, this.cookT);
     throwGrenade(this, type, o, v, Math.max(0.05, fuse));
+    this.firedN = (this.firedN || 0) + 1; // 공격하면 데스매치 무적이 끝나요
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'nade', type, o: o.toArray(), v: v.toArray(), fuse: Math.max(0.05, fuse) }, '*', this.isPlayer ? NET.id : this.netId);
     this.throwables[type]--; this.pin = false; this.cookT = -1;
     AU.spoon(this.isPlayer ? null : this.pos);
@@ -7215,7 +7217,9 @@ const HUD = {
     UI('sc-goal', 'textContent', isDM() ? `${G.winTo}킬 먼저` : `${G.winTo}점 선승`);
     const tl = G.state === 'pre' ? Math.ceil(G.preT) : Math.max(0, Math.ceil(G.roundT));
     UI('sc-time', 'textContent', G.state === 'pre' ? `시작까지 ${tl}` : `${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}`);
-    UI('premenu', 'style.display', G.state === 'pre' && !G.menuOpen ? 'block' : 'none');
+    const dmIdle = isDM() && G.state === 'live' && !PLAYER.dead && PLAYER.protUntil > performance.now();
+    UI('premenu', 'style.display', (G.state === 'pre' || dmIdle) && !G.menuOpen ? 'block' : 'none');
+    UI('premenu', 'innerHTML', dmIdle ? `무적 ${Math.ceil((PLAYER.protUntil - performance.now()) / 1000)}초 · <kbd>~</kbd> 총 바꾸기 · 움직이면 끝나요` : '<kbd>~</kbd> 총 바꾸기 (풀파츠) · 시작하면 바꿀 수 없어요');
     // 체력
     const hp = Math.max(0, p.health) / MAX_HP * 100;
     UI('hpfill', 'style.width', hp + '%');
@@ -7617,7 +7621,8 @@ const GAME = {
 // ================= 총 고르기 메뉴 (~ 키) =================
 let LO = { slot: 0, cat: 'AR' };
 function openLoadout() {
-  if (G.state !== 'pre' && G.state !== 'menu' && G.state !== 'range') { HUD.toast('라운드 시작 전에만 총을 바꿀 수 있어요'); return; }
+  const dmIdle = isDM() && G.state === 'live' && !PLAYER.dead && PLAYER.protUntil > performance.now();
+  if (G.state !== 'pre' && G.state !== 'menu' && G.state !== 'range' && !dmIdle) { if (isDM()) { HUD.toast('다시 태어나서 안 움직였을 때만 총을 바꿀 수 있어요'); return; } HUD.toast('라운드 시작 전에만 총을 바꿀 수 있어요'); return; }
   if ($('rangemenu').style.display !== 'none') closeRangeMenu(true);
   G.menuOpen = true; $('loadout').style.display = 'flex';
   LO.cat = LO.slot === 2 ? 'HG' : WEAPONS[LOADOUT.slots[LO.slot].id].cat;
@@ -8758,7 +8763,7 @@ function netRecv(m) {
       if (r.pos.distanceTo(r.net.pos) > 4) { r.pos.copy(r.net.pos); if (r.snaps) r.snaps.length = 0; }
       { const ns = STANCE_NAME[m.s] || 'stand'; if (ns !== r.stance && (ns === 'prone' || r.stance === 'prone')) { r.proneDur = ns === 'prone' ? 1.0 : 0.85; r.proneLock = r.proneDur; } r.stance = ns; }
       r.leanTarget = m.l; r.adsT = m.a; r.sprint = !!m.sp; r.health = m.h;
-      if (!m.d && r.dead && (G.state === 'pre' || (isDM() && G.state === 'live'))) { r.dead = false; r.soldier.deadT = 0; r.soldier.body.rotation.set(0, 0, 0); r.soldier.setVisible(true); r.pos.copy(r.net.pos); if (r.snaps) r.snaps.length = 0; r.protUntil = performance.now() + DM_PROT * 1000; } // 데스매치: 다시 태어났어요
+      if (!m.d && r.dead && (G.state === 'pre' || (isDM() && G.state === 'live'))) { r.dead = false; r.soldier.deadT = 0; r.soldier.body.rotation.set(0, 0, 0); r.soldier.setVisible(true); r.pos.copy(r.net.pos); if (r.snaps) r.snaps.length = 0; r.protUntil = performance.now() + DM_IDLE * 1000; r.protPos = [r.net.pos.x, r.net.pos.z]; r.protShots = undefined; } // 데스매치: 다시 태어났어요
       r.helmet.lv = m.hl; r.helmet.dur = m.hd; r.vest.lv = m.vl; r.vest.dur = m.vd;
       if (r.soldier.vest.visible !== m.vl > 0 || r.soldier.helmet.visible !== m.hl > 0) r.soldier.setArmor(m.hl, m.vl);
       if (m.m === 'f') { if (r.mode !== 'fist') { r.mode = 'fist'; const km = makeKnifeModel(r.knifeSk, r.iceLong); km.scale.setScalar(km.userData.katana ? 0.95 : 1.3); r.soldier.setGun(km); r.soldier.setArms('HG'); } }
@@ -8770,8 +8775,9 @@ function netRecv(m) {
     }
     case 'chat': { const r = REMOTES[from] || actorById(from); if (m.s === 'team' && (!r || r.team !== G.myTeam)) break; chatShow(m.s, m.n || (r && r.name) || '?', m.x, r && r.team !== G.myTeam ? 'en' : 'tm'); break; }
     case 'mark': { const r = REMOTES[from]; if (r && r.team === G.myTeam && m.p) placePing(new V3().fromArray(m.p), r.name, !!m.e); break; }
-    case 'punch': { const r = REMOTES[from]; if (r) { r.punchKind = m.k ? 'stab' : 'slash'; r.punchDur = m.k ? 0.55 : 0.32; r.punchT = r.punchDur; r.punchSide = !!m.sd; AU.punch(false, r.pos); if (r.knifeSk) { skinSwingSnd(r.knifeSk, r.pos, false); knifeSwingFx(r, r.punchKind, r.punchSide); } } break; }
+    case 'punch': { const r = REMOTES[from]; if (r) { r.protUntil = 0; r.punchKind = m.k ? 'stab' : 'slash'; r.punchDur = m.k ? 0.55 : 0.32; r.punchT = r.punchDur; r.punchSide = !!m.sd; AU.punch(false, r.pos); if (r.knifeSk) { skinSwingSnd(r.knifeSk, r.pos, false); knifeSwingFx(r, r.punchKind, r.punchSide); } } break; }
     case 'shot': {
+      if (REMOTES[from]) REMOTES[from].protUntil = 0;
       const r = REMOTES[from]; if (!r || !r.weapons.length) break;
       const w = r.weapons.find(x => x.id === m.id) || r.w;
       const o = new V3().fromArray(m.o);
@@ -8792,7 +8798,7 @@ function netRecv(m) {
       applyBulletDamage({ owner: r, st, dmg: m.dmg, wallMul: m.wm, dist: m.dist, start: new V3() }, victim, m.part, new V3().fromArray(m.hp), new V3().fromArray(m.dir));
       break;
     }
-    case 'nade': { const r = REMOTES[from]; if (r) { throwGrenade(r, m.type, new V3().fromArray(m.o), new V3().fromArray(m.v), m.fuse); r.throwAnimT = 0.5; r.throwUnder = m.v[1] < 1.6 && Math.hypot(m.v[0], m.v[2]) < 12; AU.spoon(r.pos); } break; }
+    case 'nade': { const r = REMOTES[from]; if (r) { r.protUntil = 0; throwGrenade(r, m.type, new V3().fromArray(m.o), new V3().fromArray(m.v), m.fuse); r.throwAnimT = 0.5; r.throwUnder = m.v[1] < 1.6 && Math.hypot(m.v[0], m.v[2]) < 12; AU.spoon(r.pos); } break; }
     case 'boom': { const r = REMOTES[from]; if (r) explodeGrenade(m.type, new V3().fromArray(m.p), r, true); break; }
     case 'died': {
       const r = REMOTES[from]; if (!r || r.dead) break;
@@ -13446,6 +13452,7 @@ async function adminGiftRecv(t, m) { // 받은 쪽: 서명 확인 → 한 번만
 setInterval(() => { for (const [t, m] of ADM.pend) adminGiftRecv(t, m); }, 2500);
 
 // ================= 데스매치 (최대 10명 · 죽으면 2초 뒤 부활 · 20킬 먼저 하면 승리) =================
+const DM_IDLE = 10; // 다시 태어나서 안 움직이면 10초 동안 무적 (그동안 총 바꾸기 가능)
 const DM_KILLS = 20, DM_RESP = 2, DM_TIME = 600, DM_MAX = 10, DM_PROT = 1.5; // 부활하고 1.5초는 안 맞아요 (바로 또 죽지 않게)
 const isDM = () => !!(NET.lobby && NET.lobby.dm);
 MAP_LIST.dm = [];
@@ -13506,9 +13513,9 @@ function dmPickSpawn(a) {
 }
 function dmRespawn(a) {
   const [x, z, y] = dmPickSpawn(a);
-  a.reset(); a.pos.set(x, 0, z); a.yaw = y; a.pitch = 0; a.respT = 0; a.protUntil = performance.now() + DM_PROT * 1000;
+  a.reset(); a.pos.set(x, 0, z); a.yaw = y; a.pitch = 0; a.respT = 0; a.protUntil = performance.now() + DM_IDLE * 1000; a.protPos = [x, z]; a.protShots = a.firedN || 0;
   a.soldier.deadT = 0; a.soldier.body.rotation.set(0, 0, 0);
-  if (a === PLAYER) { a.setLoadout(playerLoadoutList()); CAM.deadT = 0; CAM.spec = null; buildViewmodel(); CAM.eyeSmooth.copy(PLAYER.eyePos); HUD.message('다시 태어났어요', '1.5초 동안은 안 맞아요', 1.2); AU.beep && AU.beep(880, 0.12, 0.2); }
+  if (a === PLAYER) { a.setLoadout(playerLoadoutList()); CAM.deadT = 0; CAM.spec = null; buildViewmodel(); CAM.eyeSmooth.copy(PLAYER.eyePos); HUD.message('다시 태어났어요', `안 움직이면 ${DM_IDLE}초 동안 무적 · ~ 키로 총 바꾸기`, 2); AU.beep && AU.beep(880, 0.12, 0.2); }
   else if (a.netBot) { a.setLoadout(botLoadout()); a.reset(); a.soldier.setVisible(true); try { botRoundStart(a); } catch (e) {} a.netLoKey = ''; }
   a.afterMove(0);
 }
@@ -13518,6 +13525,15 @@ function dmTick(dt) {
   const list = [PLAYER].concat(NET.host ? Object.values(NET.bots) : []);
   for (const a of list) if (a.dead && !a.gone) { if (!(a.respT > 0)) a.respT = DM_RESP; a.respT -= dt; if (a.respT <= 0) dmRespawn(a); }
   if (PLAYER.dead && PLAYER.respT > 0) HUD.dmResp = PLAYER.respT;
+  // 무적: 움직이거나 총을 쏘면 바로 끝나요 (모두가 똑같이 계산해요)
+  const now = performance.now();
+  for (const a of ACTORS) if (a.protUntil && a.protPos) {
+    const moved = Math.hypot(a.pos.x - a.protPos[0], a.pos.z - a.protPos[1]) > 0.35 || (a.protShots !== undefined && (a.firedN || 0) !== a.protShots);
+    if (a.dead || moved || now >= a.protUntil) {
+      a.protUntil = 0; a.protPos = null;
+      if (a === PLAYER && !a.dead) { if ($('loadout').style.display !== 'none') closeLoadout(); HUD.toast(moved ? '움직여서 무적이 끝났어요' : '무적이 끝났어요'); }
+    }
+  }
 }
 // 킬 점수: 모두가 같은 'died' 소식을 받아서 똑같이 세고, 방장이 가끔 맞춰 줘요. 20킬이면 경기 끝
 function dmOnKill(killer, victim, info) {
