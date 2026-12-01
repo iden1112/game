@@ -1059,7 +1059,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 162; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 163; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -7503,7 +7503,8 @@ const GAME = {
     G.state = 'pre'; G.preT = G.round === 1 ? 10 : 8; G.roundT = ROUND_TIME; G.dealt = new Map(); HUD.showDealt(false); clearBloodSplats(); skinFxClear();
     if (isDM()) { G.preT = 5; G.roundT = DM_TIME; for (const a of ACTORS) a.respT = 0; }
     const n0 = NET.lobby.players.filter(p => p.team === 0).length, n1 = NET.lobby.players.length - n0;
-    if (isDM()) for (const a of ACTORS) if (a === PLAYER || a.isBot) { a.yaw = dmFaceYaw(a.pos.x, a.pos.z); a.pitch = 0; }
+    if (isDM()) for (const a of ACTORS) if (a === PLAYER || (a.isBot && NET.host)) { const [x, z, y] = dmPickSpawn(a); a.pos.set(x, 0, z); a.yaw = y; a.pitch = 0; }
+    CAM.eyeSmooth.copy(PLAYER.eyePos);
     if (isDM()) HUD.message('데스매치', `${NET.lobby.players.length}명 · 모두가 적 · 죽으면 ${DM_RESP}초 뒤 부활 · ${G.winTo}킬 먼저 하면 승리`, 4); else HUD.message(`라운드 ${G.round}`, isFFA() ? `개인전 ${NET.lobby.players.length}명 · 모두가 적 · ~ 키로 총 바꾸기 · ${G.winTo}점 선승` : `${TEAM_NAME[G.myTeam]} 팀 · ${n0}대${n1} · ~ 키로 총 바꾸기 · ${G.winTo}점 선승`, 3);
     buildViewmodel();
   },
@@ -13490,12 +13491,18 @@ function dmFaceYaw(x, z) {
 }
 // ---- 부활 자리 고르기: 살아 있는 적들과 가장 먼 곳 몇 개 중에서 하나 (적 눈앞에서 태어나지 않게) ----
 function dmPickSpawn(a) {
-  const D = MAP_DEFS[NET.matchMap] || (typeof WORLD.map === 'object' && WORLD.map) || MAP_DEFS.dm_alley, list = D.dmSpawns || D.ffaSpawns || [[0, 0]];
-  const foes = ACTORS.filter(o => o !== a && !o.dead && !o.gone && o.team !== a.team);
-  const sc = list.map(s => ({ s, d: foes.length ? Math.min(...foes.map(o => Math.hypot(o.pos.x - s[0], o.pos.z - s[1]))) : rand(0, 50) })).sort((p, q) => q.d - p.d);
-  const s = sc[Math.floor(Math.random() * Math.min(4, sc.length))].s;
-  const x = s[0] + rand(-0.4, 0.4), z = s[1] + rand(-0.4, 0.4);
-  return [x, z, dmFaceYaw(x, z)];
+  // 맵 안 아무 데나 랜덤: 벽·상자·건물 속이 아닌 빈 땅만 (적 바로 옆 5m 안은 피해요)
+  const D = MAP_DEFS[NET.matchMap] || MAP_DEFS.dm_alley, B = D.bounds, m = 2;
+  const foes = ACTORS.filter(o => o !== a && !o.dead && !o.gone);
+  const free = (x, z) => !WORLD.boxes.some(b => b.max.y > 0.05 && b.min.y < 2.2 && x > b.min.x - 0.7 && x < b.max.x + 0.7 && z > b.min.z - 0.7 && z < b.max.z + 0.7);
+  for (let i = 0; i < 300; i++) {
+    const x = rand(B.minX + m, B.maxX - m), z = rand(B.minZ + m, B.maxZ - m);
+    if (!free(x, z)) continue;
+    if (i < 200 && foes.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < 5)) continue;
+    return [x, z, dmFaceYaw(x, z)];
+  }
+  const list = D.dmSpawns || [[0, 0]], s = list[Math.floor(Math.random() * list.length)];
+  return [s[0], s[1], dmFaceYaw(s[0], s[1])];
 }
 function dmRespawn(a) {
   const [x, z, y] = dmPickSpawn(a);
