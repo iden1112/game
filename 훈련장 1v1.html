@@ -1060,7 +1060,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 167; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 168; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -13584,18 +13584,64 @@ defMap('dm_alley', '뒷골목 동네', 'dm', 84, 84, 'dusk', mapBuilder(901, 84,
   Q(carF, 2.2, -17, 0, true, 0); Q(jersey, -1.5, -29, 0, 4, true); Q(cont, 1.5, -38.5, 0, false, true, 2);
   Q(sandbag, 6.5, -6.5, 0, 2.5, true);
 }));
-MAP_DEFS.dm_alley.dmSpawns = (() => { // 부활 자리 24곳 (한쪽 6곳 × 4방향). 바라보는 방향은 가운데 쪽
+MAP_DEFS.dm_alley.dmSpawns = (() => { // 부활 자리 28곳 (한쪽 7곳 × 4방향). 바라보는 방향은 가운데 쪽
   const one = [[16.5, -11], [30, -10], [10, -19.5], [11, -35], [26.5, -30.5], [40.5, -24], [4, -24]], out = [];
   for (const [x0, z0] of one) { let x = x0, z = z0; for (let k = 0; k < 4; k++) { out.push([x, z]); const t = x; x = z; z = -t; } }
   return out;
 })();
+
+// 한쪽(1/4)에 찍은 부활 자리를 네 방향으로 돌려서 쓰기
+const dmRing = (one) => { const out = []; for (const [x0, z0] of one) { let x = x0, z = z0; for (let k = 0; k < 4; k++) { out.push([x, z]); const t = x; x = z; z = -t; } } return out; };
+
+// ---- 데스매치 맵: 눈 덮인 마을 ----
+// 통나무집 사이로 눈길이 나 있고, 소나무·바위가 시선을 끊어요. 한 집은 지붕에 올라갈 수 있어요.
+defMap('dm_snow', '눈 덮인 마을', 'dm', 80, 80, 'snow', mapBuilder(902, 80, 80, M2.snow, 'rockSnow', 'snowpines', () => {
+  C(well, 0, 0, 0);
+  Q(house, 12, -13, 0, 8, 6, 3.2, M2.log, { door: ['f', 'l'], win: ['r', 'b'], roof: true, stairs: 'b' });   // 지붕에 올라가는 통나무집
+  Q(house, 28, -12, 0, 7, 6, 3, M2.plank, { door: ['l', 'b'], win: ['f'], roof: false, pitched: true, pitchMat: M2.snowCap });
+  Q(house, 12, -30, 0, 9, 7, 3.2, M2.log, { door: ['f', 'r'], win: ['l'], roof: false, pitched: true, pitchMat: M2.snowCap });
+  Q(pine, 22, -22, 0, 1.2, true); Q(pine, 33, -27, 0, 1, true); Q(pine, 5, -22, 0, 0.9, true); Q(pine, 34, -35, 0, 1.1, true); Q(pine, 24, -35, 0, 1, true);
+  Q(rock, 20, -6, 0, 2.6, 1.5, 0, true); Q(rock, 28, -29, 0, 3, 1.4, 0, true);
+  Q(logs, 4, -9, 0, 3.5, true); Q(logs, 20, -27, 0, 4, false);
+  Q(sandbag, 31, -4, 0, 3, false); Q(crates, 4, -34, 0);
+  Q(scaf, 36, -19, 0, 3, 3, 3, 'z-');
+}));
+MAP_DEFS.dm_snow.dmSpawns = dmRing([[17, -6], [21, -15], [4, -16], [19, -33], [33, -21], [7, -26]]);
+
+// ---- 데스매치 맵: 사막 시장 ----
+// 흙벽 집과 2층 건물 사이에 노점이 늘어선 시장길. 담벼락·야자수·상자로 숨을 곳이 많아요.
+defMap('dm_desert', '사막 시장', 'dm', 80, 80, 'desert', mapBuilder(903, 80, 80, M2.sand, 'plaster', 'palms', () => {
+  C(well, 0, 0, 0);
+  Q(house, 13, -12, 0, 8, 7, 3.2, M2.plaster, { door: ['f', 'l'], win: ['r'], roof: true, stairs: 'b' });     // 지붕에 올라가는 집
+  Q(house, 30, -11, 0, 7, 8, 3, M2.plaster, { door: ['l', 'b'], win: ['f'], roof: false });
+  Q(building2, 14, -29, 0, 9, 8, M2.plaster, { door: ['f', 'r'], win: ['l'], roofMat: M2.roofTile });       // 들어가는 2층 건물
+  Q(stall, 4, -8, 0, 0); Q(stall, 22, -20, 0, 2); Q(stall, 5, -20, 0, 1);
+  Q(wallL, 30, -24, 0, 6, 2.2, true, M2.plaster); Q(wallL, 36, -31, 0, 5, 1.2, false, M2.plaster);
+  Q(palm, 25, -36, 0, 1); Q(palm, 36, -5, 0, 1.1); Q(palm, 4, -27, 0, 0.9);
+  Q(crates, 26, -31, 0); Q(barrels, 33, -18, 0); Q(sandbag, 21, -4, 0, 3, false);
+}));
+MAP_DEFS.dm_desert.dmSpawns = dmRing([[19, -7], [22, -15], [9, -20], [26, -35], [35, -24], [6, -36]]);
+
+// ---- 데스매치 맵: 컨테이너 항구 ----
+// 컨테이너가 미로처럼 쌓인 부두. 2단 컨테이너와 비계 위에서 내려다볼 수 있어요.
+defMap('dm_harbor', '컨테이너 항구', 'dm', 80, 80, 'gray', mapBuilder(904, 80, 80, MAT.asphalt, 'fence', 'cranes', () => {
+  C(cont, 0, 0, 0, true, true, 2);
+  Q(cont, 12, -12, 0, false, false, 0); Q(cont, 12, -12, 0, false, false, 3, 2.6);                         // 2단 컨테이너
+  Q(cont, 27, -8, 0, true, true, 1);
+  Q(cont, 8, -28, 0, true, false, 4);
+  Q(cont, 30, -24, 0, false, false, 2);
+  Q(cont, 22, -35, 0, true, true, 0);
+  Q(scaf, 19, -19, 0, 3, 3, 3.2, 'z-');
+  Q(jersey, 4, -18, 0, 3.2, true); Q(barrels, 34, -14, 0); Q(crates, 17, -4, 0); Q(carF, 36, -34, 0, false, 2); Q(sandbag, 24, -27, 0, 3, true);
+}));
+MAP_DEFS.dm_harbor.dmSpawns = dmRing([[19, -6], [20, -14], [5, -22], [15, -34], [35, -20], [27, -30]]);
 
 // 벽 보고 태어나지 않게: 16방향 중 가장 멀리 트인 쪽(가운데 쪽을 조금 더 좋아함)을 봐요
 function dmFaceYaw(x, z) {
   let best = Math.atan2(x, z), bs = -1; const o = new THREE.Vector3(x, 1.5, z), d = new THREE.Vector3();
   for (let k = 0; k < 16; k++) {
     const y = k / 16 * Math.PI * 2; d.set(-Math.sin(y), 0, -Math.cos(y));
-    const h = raycastWorld(o, d, 60), t = h ? h.t : 60, sc = t - 4 * Math.abs(angDiff(y, Math.atan2(x, z)));
+    const h = raycastWorld(o, d, 60), t = h ? h.t : 60, sc = Math.min(t, 30) - 1.5 * Math.abs(angDiff(y, Math.atan2(x, z)));
     if (sc > bs) { bs = sc; best = y; }
   }
   return best;
