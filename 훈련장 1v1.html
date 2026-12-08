@@ -1060,7 +1060,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 170; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 171; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -13873,9 +13873,9 @@ function sk2Wing(mat, size = 1, n = 9) {
 
 // ================= 🎄 크리스마스 스킨 =================
 // 총: 반짝이 가루가 섞인 초록 + 빨강·하양 줄무늬 + 금색 띠 + 깜빡이는 전구 줄 + 리본 / 칼 = 지팡이 사탕 칼
-// 마무리: 하늘에서 선물 상자가 쿵 떨어지고, 흔들흔들하다 뚜껑이 펑! 색종이와 함께 눈사람이 나타나 손을 흔들어요 (눈이 펑펑)
+// 마무리: 산타가 순록 썰매를 타고 하늘을 날아가며 선물을 휙 던져요 → 쓰러진 자리에 쿵, 흔들흔들하다 뚜껑이 펑! 눈사람이 나타나 손을 흔들어요 (눈이 펑펑)
 // 자세히 보기: 총 위로 눈이 내리고 전구가 빨리 깜빡이며 방울 소리 딸랑딸랑
-SKIN_DEFS.xmas = { name: '크리스마스', icon: '🎄', guns: ['beryl', 'vector', 'm24', 's686', 'r1895', 'knife'], price: 40, col: '#e8443a', desc: '선물 상자가 펑! 눈사람이 손을 흔들어요 · 총소리에 방울 딸랑 · 칼은 지팡이 사탕' };
+SKIN_DEFS.xmas = { name: '크리스마스', icon: '🎄', guns: ['beryl', 'vector', 'm24', 's686', 'r1895', 'knife'], price: 40, col: '#e8443a', desc: '산타 썰매가 선물을 던져요! 뚜껑이 펑, 눈사람이 손을 흔들어요 · 총소리에 방울 딸랑 · 칼은 지팡이 사탕' };
 Object.assign(SKIN_GUN_NAME, { r1895: 'R1895' });
 SKIN_CH.xmas = {
   '': { name: '산타', ui: '#e8443a', base: 0x0a3418, mid: 0xc81e24, acc: 0xe8b040, stripe: [0.97, 0.95, 0.92], glit: [1.0, 0.85, 0.4], bulbs: [0xff2a2a, 0x2aff5a, 0xffd23a, 0x3aa0ff],
@@ -13965,32 +13965,79 @@ function xmasSnowman() {
     a.rotation.z = -s * 1.0; g.add(a); arms.push(a); }
   g.userData.arms = arms; return g;
 }
+// 산타 썰매 + 순록 (빨간 코 하나는 반짝)
+function xmasSleigh() {
+  const g = new THREE.Group(), red = sk2Std(0xc81e24, { roughness: 0.4 }), gold = new THREE.MeshStandardMaterial({ color: 0xe8b040, metalness: 1, roughness: 0.3, envMap: kitEnvMap('#fff0d0', '#ffffff', '#30200a') }),
+    white = sk2Std(0xf6f6f6, { roughness: 0.9 }), skin = sk2Std(0xf0c0a0), black = sk2Std(0x151515), brown = sk2Std(0x7a4a28, { roughness: 0.8 }), dkb = sk2Std(0x4a2a14), bag = sk2Std(0x8a5a2a, { roughness: 0.9 });
+  const M = (geo, m, x, y, z, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
+  // 썰매 몸통 (앞이 둥글게 말린 모양) + 금색 날
+  const sh = new THREE.Shape(); sh.moveTo(-1.6, 0); sh.lineTo(1.2, 0); sh.quadraticCurveTo(1.9, 0.1, 1.7, 1.0); sh.quadraticCurveTo(1.5, 1.3, 1.25, 1.0); sh.lineTo(1.0, 0.7); sh.lineTo(-1.2, 0.7); sh.quadraticCurveTo(-1.6, 1.4, -1.9, 1.2); sh.closePath();
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 1 }); bg.translate(0, 0, -0.65); bg.rotateY(-Math.PI / 2);
+  M(bg, red, 0, 0.35, 0);
+  for (const x of [-0.6, 0.6]) { const rn = M(new THREE.TorusGeometry(1.6, 0.05, 6, 24, Math.PI * 0.55), gold, x, 0.6, 0.2); rn.rotation.set(0, Math.PI / 2, Math.PI + 0.25); }
+  M(new THREE.BoxGeometry(1.4, 0.06, 2.6), gold, 0, 1.06, 0);
+  // 선물 자루
+  M(new THREE.SphereGeometry(0.62, 12, 10), bag, 0, 1.4, 0.9).scale.set(1, 1.1, 0.9);
+  // 산타
+  const santa = new THREE.Group(); santa.position.set(0, 1.0, -0.4); g.add(santa);
+  M(new THREE.CylinderGeometry(0.42, 0.55, 1.0, 14), red, 0, 0.6, 0, santa); M(new THREE.TorusGeometry(0.5, 0.08, 6, 18), black, 0, 0.35, 0, santa).rotation.x = Math.PI / 2;
+  M(new THREE.SphereGeometry(0.3, 14, 12), skin, 0, 1.35, 0, santa);
+  M(new THREE.SphereGeometry(0.32, 12, 10), white, 0, 1.18, -0.12, santa).scale.set(1, 1.1, 0.7); // 수염
+  const hat = M(new THREE.ConeGeometry(0.3, 0.6, 14), red, 0, 1.75, 0.05, santa); hat.rotation.x = 0.35; M(new THREE.TorusGeometry(0.29, 0.07, 6, 16), white, 0, 1.55, 0, santa).rotation.x = Math.PI / 2; M(new THREE.SphereGeometry(0.09, 8, 6), white, 0, 2.0, 0.22, santa);
+  const arm = new THREE.Group(); arm.position.set(0.45, 0.9, 0); santa.add(arm); M(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 8), red, 0, -0.3, 0, arm); M(new THREE.SphereGeometry(0.12, 8, 6), white, 0, -0.62, 0, arm);
+  // 순록 두 줄 (앞쪽 = -z), 맨 앞은 빨간 코
+  const deer = [], reinM = sk2Std(0x6a2a10); const reinPts = [];
+  for (let i = 0; i < 4; i++) { const r = new THREE.Group(); const row = Math.floor(i / 2), side = i % 2 ? 1 : -1; r.position.set(side * 0.55, 0.9, -2.8 - row * 1.9); g.add(r);
+    M(new THREE.BoxGeometry(0.45, 0.5, 1.2), brown, 0, 0.7, 0, r); M(new THREE.BoxGeometry(0.25, 0.5, 0.25), brown, 0, 1.05, -0.55, r).rotation.x = -0.5;
+    const hd = M(new THREE.BoxGeometry(0.3, 0.3, 0.45), brown, 0, 1.3, -0.8, r); void hd;
+    for (const s of [-1, 1]) { const an = M(new THREE.CylinderGeometry(0.03, 0.04, 0.5, 5), dkb, s * 0.12, 1.65, -0.75, r); an.rotation.z = s * 0.5; const an2 = M(new THREE.CylinderGeometry(0.025, 0.03, 0.25, 5), dkb, s * 0.28, 1.8, -0.7, r); an2.rotation.z = -s * 0.4; }
+    const nose = M(new THREE.SphereGeometry(i === 3 || i === 2 ? (i === 3 ? 0.1 : 0.06) : 0.06, 8, 6), i === 3 ? new THREE.MeshBasicMaterial({ color: 0xff2020 }) : black, 0, 1.28, -1.05, r);
+    const legs = []; for (const [lx, lz] of [[-0.15, -0.45], [0.15, -0.45], [-0.15, 0.45], [0.15, 0.45]]) { const lg = new THREE.Group(); lg.position.set(lx, 0.5, lz); r.add(lg); M(new THREE.BoxGeometry(0.1, 0.55, 0.1), dkb, 0, -0.27, 0, lg); legs.push(lg); }
+    deer.push({ r, legs, ph: i * 0.7, nose: i === 3 ? nose : null }); reinPts.push(new V3(side * 0.55, 1.7, -2.3 - row * 1.9)); }
+  for (const s of [-1, 1]) { const pts = [new V3(s * 0.3, 1.5, -1.2), new V3(s * 0.55, 1.75, -2.3), new V3(s * 0.55, 1.75, -4.2)]; M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.025, 4, false), reinM, 0, 0, 0); }
+  g.userData = { deer, arm };
+  return g;
+}
 function xmasFinisher(pos, sk) {
-  const F = kitFin('xmas', pos, sk, {}), P = F.pal, R = F.root, cam = CAM.cam || camera;
-  R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
-  F.gift = xmasGift(sk); F.gift.position.y = 12; R.add(F.gift);
+  const F = kitFin('xmas', pos, sk, { trailT: 0 }), P = F.pal, R = F.root, cam = CAM.cam || camera;
+  R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z); // +z = 카메라 쪽
+  F.sleigh = xmasSleigh(); F.sleigh.rotation.y = -Math.PI / 2; F.sleigh.scale.setScalar(1.45); R.add(F.sleigh); // 왼쪽 → 오른쪽으로 날아가요 (앞 = +x)
+  F.gift = xmasGift(sk); F.gift.visible = false; R.add(F.gift);
   F.man = xmasSnowman(); F.man.position.set(1.4, 0, 0.2); F.man.scale.setScalar(0.001); F.man.visible = false; R.add(F.man);
   F.snow = sk2Fall(R, 260, { w: 7, h: 9, tex: sk2FlakeTex(), size: 0.22, colors: ['#ffffff', '#eef6ff'], fall: 1.2, swayAmt: 0.4 });
   F.light = finLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2.5, pos.z);
   try { AU.xmasStart(pos); } catch (e) {}
 }
+const XMAS_FLY = 3.4, XMAS_THROW = 1.15, XMAS_LAND = 1.85; // 썰매가 지나가는 시간 / 선물 던지는 때 / 선물이 땅에 닿는 때
+const xmasSleighPos = (t) => new V3(lerp(-34, 30, t / XMAS_FLY), 9 + Math.sin(t * 2.2) * 0.5 - (t / XMAS_FLY) * 1.5, -5);
 function xmasTick(F, dt) {
-  const t = F.t, R = F.root, end = sk2End(t), gift = F.gift;
+  const t = F.t, R = F.root, end = sk2End(t), gift = F.gift, U = F.sleigh.userData;
   F.snow.tick(dt, Math.min(1, t * 2) * end, t);
-  // 상자: 0.6초 동안 떨어져 쿵 → 1.2~1.8초 흔들흔들 → 1.85초 뚜껑 펑!
-  const fu = clamp(t / 0.6, 0, 1); gift.position.y = (1 - fu * fu) * 12;
-  if (!F.thud && fu >= 1) { F.thud = true; G.shake = Math.max(G.shake || 0, 0.25); try { AU.pirateThud(F.pos); } catch (e) {}
+  // 썰매: 왼쪽 하늘에서 오른쪽으로 (순록 다리가 달리듯 움직이고 반짝이 꼬리)
+  const sp = xmasSleighPos(t); F.sleigh.position.copy(sp); F.sleigh.rotation.z = Math.sin(t * 2.2) * 0.04; F.sleigh.visible = t < XMAS_FLY + 0.5 && end > 0.02;
+  for (const D of U.deer) { D.r.position.y = 0.9 + Math.sin(t * 9 + D.ph) * 0.12; D.legs.forEach((l, i) => l.rotation.x = Math.sin(t * 12 + D.ph + (i % 2) * Math.PI) * 0.7); if (D.nose) D.nose.scale.setScalar(1 + 0.3 * Math.sin(t * 10)); }
+  if (t < XMAS_FLY && (F.trailT -= dt) <= 0) { F.trailT = 0.05; F.bursts.push(kitBurst(R, 6, { pos: sp.clone().add(new V3(-1.6, 0.5, 0)), speed: 0.6, colors: ['#fff6c0', '#ffd860', '#ffffff'], tex: kitStar(), size: 0.35, life: 1.2, grav: 0.4, add: true })); }
+  // 산타 팔: 던지기 직전에 뒤로 젖혔다가 휙
+  U.arm.rotation.x = t < XMAS_THROW - 0.25 ? 0 : t < XMAS_THROW ? -2.2 * (t - XMAS_THROW + 0.25) / 0.25 : -2.2 + Math.min(2.2, (t - XMAS_THROW) * 6);
+  if (!F.thrown && t >= XMAS_THROW) { F.thrown = true; F.from = xmasSleighPos(XMAS_THROW).add(new V3(0, 1.5, 0)); gift.visible = true; try { AU.xmasPop(F.pos); AU.xmasBells(); } catch (e) {} }
+  if (F.thrown) { // 선물: 포물선을 그리며 쓰러진 자리로 (빙글빙글)
+    const u = clamp((t - XMAS_THROW) / (XMAS_LAND - XMAS_THROW), 0, 1), a = F.from;
+    gift.position.set(lerp(a.x, 0, u), lerp(a.y, 0, u) + Math.sin(u * Math.PI) * 2.5, lerp(a.z, 0, u)); gift.rotation.set(u < 1 ? u * 6 : 0, u < 1 ? u * 4 : 0.3, 0); }
+  if (!F.thud && t >= XMAS_LAND) { F.thud = true; G.shake = Math.max(G.shake || 0, 0.25); try { AU.pirateThud(F.pos); } catch (e) {}
     F.bursts.push(kitBurst(R, 40, { pos: new V3(0, 0.1, 0), speed: 3, colors: ['#ffffff', '#e8f0ff'], tex: kitDot(), size: 0.5, life: 0.9, grav: 2, up: 0.4 })); }
-  gift.rotation.z = t > 1.2 && t < 1.85 ? Math.sin(t * 40) * 0.08 * (t - 1.2) * 2 : 0;
+  // 쿵 → 흔들흔들 → 뚜껑 펑!
+  const POP = XMAS_LAND + 0.75;
+  if (t > XMAS_LAND + 0.15 && t < POP) gift.rotation.z = Math.sin(t * 40) * 0.08 * (t - XMAS_LAND) * 2;
   const lid = gift.userData.lid;
-  if (t > 1.85) { if (!F.pop) { F.pop = true; F.lv = new V3(rand(-1, 1), 7, rand(-0.5, 0.5)); try { AU.xmasPop(F.pos); } catch (e) {}
+  if (t > POP) { if (!F.pop) { F.pop = true; gift.rotation.z = 0; F.lv = new V3(rand(-1, 1), 7, rand(-0.5, 0.5)); try { AU.xmasPop(F.pos); } catch (e) {}
       F.bursts.push(kitBurst(R, 120, { pos: new V3(0, 1.1, 0), speed: 7, colors: ['#ff3030', '#30d050', '#ffd040', '#ffffff', '#40a0ff'], tex: kitStar(), size: 0.35, life: 1.8, grav: 5, up: 1.2, drag: 1.4 }));
       F.bursts.push(kitBurst(R, 60, { pos: new V3(0, 1.1, 0), speed: 4, colors: ['#ffffff'], tex: sk2FlakeTex(), size: 0.4, life: 2, grav: 1, up: 1 })); }
     F.lv.y -= 12 * dt; lid.position.addScaledVector(F.lv, dt); lid.rotation.x += dt * 5; if (lid.position.y < 0.1) { lid.position.y = 0.1; F.lv.set(0, 0, 0); lid.rotation.x = 0.4; } }
   // 눈사람: 상자 옆에서 쑥 올라와 손을 흔들어요
-  if (t > 2.0) { F.man.visible = end > 0.02; const u = smooth01(clamp((t - 2.0) / 0.5, 0, 1)); F.man.scale.setScalar(Math.max(0.001, u * (1 + Math.sin(clamp((t - 2.0) / 0.5, 0, 1) * Math.PI) * 0.15)));
-    const arm = F.man.userData.arms[1]; arm.rotation.z = -1.0 - 0.9 - Math.sin(t * 9) * 0.45 * (t > 2.5 ? 1 : 0); if (!F.hi && t > 2.5) { F.hi = true; try { AU.xmasBells(); } catch (e) {} } }
-  gift.visible = F.man.visible || t < 2.2 ? end > 0.02 : end > 0.02;
+  const MAN = POP + 0.15;
+  if (t > MAN) { F.man.visible = end > 0.02; const k = clamp((t - MAN) / 0.5, 0, 1); F.man.scale.setScalar(Math.max(0.001, smooth01(k) * (1 + Math.sin(k * Math.PI) * 0.15)));
+    const arm = F.man.userData.arms[1]; arm.rotation.z = -1.9 - Math.sin(t * 9) * 0.45 * (t > MAN + 0.5 ? 1 : 0); if (!F.hi && t > MAN + 0.5) { F.hi = true; try { AU.xmasBells(); } catch (e) {} } }
+  if (gift.visible) gift.visible = end > 0.02;
   F.light.intensity = (F.pop ? 2.2 : 1) * end;
   kitFinBursts(F, dt);
 }
@@ -14172,40 +14219,85 @@ function buildChainsaw(sk) { // 전기톱 칼: 납작한 톱 막대 + 가장자�
   for (const z of [0.02, 0.045, 0.07]) kitMesh(g, new THREE.TorusGeometry(0.0108, 0.0016, 5, 12), M.steel, 0, 0, z, 2);
   g.userData.chainsaw = true; return g;
 }
-// ---------- 마무리 모션: 거대 로봇 주먹 ----------
-function mechaFist(sk) {
-  const P = skPal(sk), g = new THREE.Group(), env = kitEnvMap('#d8e4f0', '#ffffff', '#20242a');
-  const st = sk2Std(P.base, { metalness: 0.85, roughness: 0.35, envMap: env, envMapIntensity: 0.8 }), dk = sk2Std(P.mid, { metalness: 0.6, roughness: 0.5 }), ac = sk2Std(P.acc, { metalness: 0.6, roughness: 0.4 }), en = new THREE.MeshBasicMaterial({ color: P.en });
-  const B = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; g.add(b); return b; };
-  B(2.4, 1.4, 2.0, st, 0, 0.7, 0);                                                     // 손바닥 덩어리
-  for (let i = 0; i < 4; i++) { B(0.5, 1.0, 0.62, dk, -0.84 + i * 0.56, -0.15, 0.6); B(0.52, 0.3, 0.64, ac, -0.84 + i * 0.56, 0.25, 0.6); } // 주먹 쥔 손가락
-  B(0.6, 0.9, 1.3, dk, 1.45, 0.45, 0.2);                                               // 엄지
-  B(1.6, 0.6, 1.6, ac, 0, 1.7, 0);                                                     // 손목 관절
-  const arm = B(1.3, 30, 1.3, st, 0, 17, 0);                                           // 하늘까지 이어진 팔
-  for (let y = 3; y < 30; y += 3.2) B(1.42, 0.18, 1.42, dk, 0, y, 0);
-  for (const s of [-1, 1]) B(0.08, 0.5, 1.2, en, s * 1.22, 0.8, 0);                    // 파란 불빛
-  arm.castShadow = false; return g;
+// ---------- 마무리 모션: 거대 로봇이 하늘에서 내려와 주먹으로 쾅 ----------
+// 로봇은 쓰러진 자리 뒤쪽(카메라 반대편)에 착지해서, 오른팔을 들었다가 쓰러진 자리를 내려찍어요
+function mechaRobot(sk) {
+  const P = skPal(sk), env = kitEnvMap('#8a96a4', '#c8d0da', '#14161a');
+  const st = sk2Std(P.base, { metalness: 0.85, roughness: 0.38, envMap: env, envMapIntensity: 0.6 }), dk = sk2Std(P.mid, { metalness: 0.6, roughness: 0.5 }), ac = sk2Std(P.acc, { metalness: 0.6, roughness: 0.4 }), en = new THREE.MeshBasicMaterial({ color: P.en });
+  const g = new THREE.Group();
+  const B = (par, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; par.add(b); return b; };
+  const C = (par, r, h, m, x, y, z) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), m); c.position.set(x, y, z); c.castShadow = true; par.add(c); return c; };
+  // 다리 (두 개) + 발
+  for (const s of [-1, 1]) { B(g, 1.6, 0.7, 2.6, dk, s * 1.6, 0.35, 0.3); B(g, 1.3, 3.2, 1.4, st, s * 1.6, 2.3, 0); C(g, 0.75, 1.6, ac, s * 1.6, 4.1, 0).rotation.z = Math.PI / 2; B(g, 1.5, 3.0, 1.6, st, s * 1.6, 5.9, 0); B(g, 0.2, 2.2, 1.0, en, s * 2.36, 5.9, 0); }
+  // 골반 + 몸통 (가슴판·코어 불빛·환기구)
+  B(g, 4.6, 1.4, 2.4, dk, 0, 7.8, 0);
+  const torso = B(g, 5.6, 4.4, 3.4, st, 0, 10.6, 0);
+  B(g, 3.8, 2.6, 0.3, ac, 0, 11.0, 1.75); const core = C(g, 0.75, 0.4, en, 0, 11.0, 1.95); core.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 4; i++) B(g, 2.8, 0.18, 0.2, dk, 0, 9.0 - i * 0.0 + i * 0.35 - 0.6, 1.72);
+  void torso;
+  // 머리 (눈 = 파란 줄)
+  B(g, 1.0, 0.6, 1.0, dk, 0, 13.1, 0); const head = B(g, 2.2, 1.6, 2.0, st, 0, 14.1, 0.1);
+  const visor = B(g, 1.7, 0.35, 0.12, en, 0, 14.2, 1.15); B(g, 0.15, 0.8, 0.15, ac, 0.7, 15.2, 0); void head;
+  // 어깨
+  for (const s of [-1, 1]) B(g, 1.8, 1.6, 2.2, ac, s * 3.6, 12.2, 0);
+  // 왼팔: 늘어뜨린 팔
+  const la = new THREE.Group(); la.position.set(-3.7, 12.0, 0); g.add(la); B(la, 1.2, 3.6, 1.2, st, 0, -1.9, 0); B(la, 1.3, 3.2, 1.3, dk, 0, -5.3, 0.2); B(la, 1.6, 1.4, 1.6, st, 0, -7.4, 0.3);
+  // 오른팔: 어깨에서 돌아가는 팔 (팔꿈치는 펴진 채). -Y 방향이 팔 끝
+  const ra = new THREE.Group(); ra.position.set(3.7, 12.0, 0); g.add(ra);
+  B(ra, 1.2, 4.6, 1.2, st, 0, -2.4, 0); C(ra, 0.7, 1.4, ac, 0, -4.9, 0).rotation.z = Math.PI / 2; B(ra, 1.35, 4.2, 1.35, dk, 0, -7.2, 0);
+  const fist = new THREE.Group(); fist.position.set(0, -9.8, 0); ra.add(fist);
+  B(fist, 2.0, 1.8, 2.0, st, 0, 0, 0); for (let i = 0; i < 4; i++) B(fist, 0.42, 0.5, 0.5, ac, -0.66 + i * 0.44, -0.95, 0.55);
+  for (const s of [-1, 1]) B(fist, 0.08, 1.2, 1.2, en, s * 1.02, 0, 0);
+  // 발 아래 추진 불꽃 (내려오고 올라갈 때만)
+  const flameM = new THREE.MeshBasicMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const flames = []; for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.2, 12, 1, true), flameM); f.rotation.x = Math.PI; f.position.set(s * 1.6, -1.6, 0.3); g.add(f); flames.push(f); }
+  g.userData = { ra, la, visor, core, flames, flameM, armLen: 9.8 };
+  return g;
 }
 function mechaFinisher(pos, sk) {
   const F = kitFin('mecha', pos, sk, { debris: [] }), P = F.pal, R = F.root, cam = CAM.cam || camera;
-  R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
+  R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z); // +z = 카메라 쪽
   const wm = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false });
   F.warn = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.8, 40), wm); F.warn.rotation.x = -Math.PI / 2; F.warn.position.y = 0.05; R.add(F.warn);
   F.warn2 = new THREE.Mesh(new THREE.CircleGeometry(1.5, 40), wm.clone()); F.warn2.rotation.x = -Math.PI / 2; F.warn2.position.y = 0.04; R.add(F.warn2);
-  F.fist = mechaFist(sk); F.fist.position.y = 30; R.add(F.fist);
+  F.bot = mechaRobot(sk); F.bot.scale.setScalar(0.85); F.botZ = -8.5; F.bot.position.set(-1.2, 34, F.botZ); R.add(F.bot);
+  // 팔이 내려찍을 방향: 어깨(로봇 기준) → 쓰러진 자리
+  F.bot.updateMatrixWorld(true);
   F.crater = new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0, depthWrite: false })); F.crater.rotation.x = -Math.PI / 2; F.crater.position.y = 0.03; R.add(F.crater);
   F.wave = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 48), new THREE.MeshBasicMaterial({ color: P.en, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); F.wave.rotation.x = -Math.PI / 2; F.wave.position.y = 0.1; R.add(F.wave);
-  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
+  F.light = finLight(P.light, 0, 18, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
+  // 오른팔 자세 두 개: 든 자세(뒤로 젖힘) / 내려찍은 자세(주먹이 쓰러진 자리로)
+  const sc = 0.85, sh = new V3(-1.2 + 3.7 * sc, 12.0 * sc, F.botZ), tgt = new V3(0, 0.9, 0), dir = tgt.clone().sub(sh).normalize();
+  F.qSlam = new THREE.Quaternion().setFromUnitVectors(new V3(0, -1, 0), dir);
+  F.qUp = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.4, 0, 2.6));
+  F.qRest = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.15));
+  F.reach = sh.distanceTo(tgt) / sc; // 팔이 닿도록 길이를 맞춰요
   try { AU.mechaStart(pos); } catch (e) {}
 }
 function mechaTick(F, dt) {
-  const t = F.t, R = F.root, end = sk2End(t), HIT = 1.35, UP = 2.7;
-  // 경고 표시: 0.1 ~ HIT 동안 빨갛게 깜빡
-  const wOn = t > 0.1 && t < HIT; F.warn.material.opacity = wOn ? 0.5 + 0.4 * Math.sin(t * 22) : 0; F.warn2.material.opacity = wOn ? 0.15 + 0.1 * Math.sin(t * 22) : 0; F.warn.scale.setScalar(1 + (wOn ? (1 - (t - 0.1) / (HIT - 0.1)) * 0.6 : 0));
-  // 주먹: 0.9초부터 확 내려와 HIT에 쾅
-  if (t < HIT) { const u = clamp((t - 0.6) / (HIT - 0.6), 0, 1); F.fist.position.y = lerp(30, 0, u * u * u); }
-  else if (t < UP) F.fist.position.y = Math.max(0, 0.15 * Math.sin((t - HIT) * 30) * Math.exp(-(t - HIT) * 6));
-  else F.fist.position.y = smooth01(clamp((t - UP) / 1.2, 0, 1)) * 32;
+  const t = F.t, R = F.root, end = sk2End(t), U = F.bot.userData, LAND = 0.7, HIT = 1.9, UP = 3.4, LEAVE = 4.3;
+  // 착지: 하늘에서 추진 불꽃을 뿜으며 내려와요
+  if (t < LAND) { const u = t / LAND; F.bot.position.y = 34 * (1 - u) * (1 - u); }
+  else if (t < LEAVE) F.bot.position.y = t < LAND + 0.25 ? -Math.sin((t - LAND) / 0.25 * Math.PI) * 0.35 : 0;
+  else { const u = clamp((t - LEAVE) / 1.2, 0, 1); F.bot.position.y = u * u * 40; }
+  const thr = t < LAND + 0.1 || t > LEAVE - 0.2; U.flameM.opacity = thr ? 0.85 * end : 0; for (const f of U.flames) f.scale.set(1, 0.8 + Math.random() * 0.5, 1);
+  if (!F.land && t >= LAND) { F.land = true; G.shake = Math.max(G.shake || 0, 0.4); try { AU.mechaSlam(F.pos); } catch (e) {}
+    for (const s of [-1, 1]) F.bursts.push(kitBurst(R, 40, { pos: new V3(-1.2 + s * 1.4, 0.4, F.botZ), speed: 5, colors: ['#8a847c', '#6a6460'], tex: kitDot(), size: 1.6, life: 1.6, grav: -0.3, drag: 1.4, up: 0.2 })); }
+  if (t < LAND && Math.random() < 0.5) F.bursts.push(kitBurst(R, 4, { pos: new V3(-1.2, F.bot.position.y - 1.5, F.botZ), speed: 2, colors: ['#bfe8ff', '#ffffff'], tex: kitDot(), size: 0.9, life: 0.4, grav: 6, add: true }));
+  // 오른팔: 들어 올렸다가(LAND+0.2 ~ HIT-0.3) → 확 내려찍기(HIT) → 들어서 원래대로
+  const q = U.ra.quaternion;
+  if (t < LAND + 0.2) q.copy(F.qRest);
+  else if (t < HIT - 0.3) q.copy(F.qRest).slerp(F.qUp, smooth01((t - LAND - 0.2) / (HIT - 0.5 - LAND)));
+  else if (t < HIT) q.copy(F.qUp).slerp(F.qSlam, Math.pow((t - HIT + 0.3) / 0.3, 2));
+  else if (t < UP) q.copy(F.qSlam);
+  else q.copy(F.qSlam).slerp(F.qRest, smooth01(clamp((t - UP) / 0.7, 0, 1)));
+  // 팔 길이: 내려찍을 때만 늘려서 주먹이 쓰러진 자리에 딱 닿게
+  const reachK = t > HIT - 0.3 && t < UP + 0.5 ? clamp(F.reach / U.armLen, 0.8, 1.6) : 1; U.ra.scale.y = lerp(U.ra.scale.y, reachK, Math.min(1, dt * 12));
+  U.la.rotation.z = -0.1 + Math.sin(t * 2) * 0.05;
+  // 눈·가슴 불빛: 주먹 들 때 밝게 깜빡
+  const glow = t > LAND && t < HIT ? 0.6 + 0.4 * Math.sin(t * 20) : 1; U.visor.material.color.set(F.pal.en).multiplyScalar(glow); U.core.scale.setScalar(1 + (t > LAND && t < HIT ? Math.sin(t * 12) * 0.15 : 0));
+  // 경고 표시
+  const wOn = t > LAND && t < HIT; F.warn.material.opacity = wOn ? 0.5 + 0.4 * Math.sin(t * 22) : 0; F.warn2.material.opacity = wOn ? 0.15 + 0.1 * Math.sin(t * 22) : 0; F.warn.scale.setScalar(1 + (wOn ? (1 - (t - LAND) / (HIT - LAND)) * 0.6 : 0));
   if (!F.hit && t >= HIT) { F.hit = true; G.shake = Math.max(G.shake || 0, 0.7); try { AU.mechaSlam(F.pos); } catch (e) {}
     F.bursts.push(kitBurst(R, 90, { pos: new V3(0, 0.3, 0), speed: 9, colors: ['#ffd070', '#ff8030', '#ffffff'], tex: kitDot(), size: 0.45, life: 0.6, grav: 4, add: true, up: 0.5 }));
     F.bursts.push(kitBurst(R, 70, { pos: new V3(0, 0.4, 0), speed: 4, colors: ['#6a6460', '#4a4440', '#8a847c'], tex: kitDot(), size: 1.8, life: 2.2, grav: -0.4, drag: 1.4, up: 0.3 }));
@@ -14215,8 +14307,9 @@ function mechaTick(F, dt) {
   for (const d of F.debris) d.m.visible = end > 0.05;
   const wu = clamp((t - HIT) / 0.6, 0, 1); F.wave.material.opacity = t > HIT ? (1 - wu) * 0.9 : 0; F.wave.scale.setScalar(1 + wu * 7);
   F.crater.material.opacity = t > HIT ? 0.55 * end : 0;
-  // 올라갈 때 김을 칙칙
-  if (!F.steam && t > UP - 0.1) { F.steam = true; try { AU.mechaHiss(F.pos); } catch (e) {} for (const s of [-1, 1]) F.bursts.push(kitBurst(R, 40, { pos: new V3(s * 1.3, 1.6, 0), speed: 2.5, colors: ['#f0f0f0', '#d0d0d0'], tex: kitDot(), size: 1.3, life: 1.6, grav: -1, drag: 1.2, up: 0.5 })); }
+  if (!F.steam && t > UP - 0.1) { F.steam = true; try { AU.mechaHiss(F.pos); } catch (e) {} F.bursts.push(kitBurst(R, 40, { pos: new V3(2, 6, F.botZ + 1.5), speed: 2.5, colors: ['#f0f0f0', '#d0d0d0'], tex: kitDot(), size: 1.5, life: 1.6, grav: -1, drag: 1.2, up: 0.5 })); }
+  if (!F.leave && t > LEAVE) { F.leave = true; try { AU.mechaServo(true); } catch (e) {} }
+  F.bot.visible = end > 0.02;
   F.light.intensity = (t > HIT && t < HIT + 0.3 ? 8 : t > HIT ? 1.2 : 0.5) * end;
   kitFinBursts(F, dt);
 }
