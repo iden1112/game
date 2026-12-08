@@ -1060,7 +1060,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 169; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 170; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -7968,6 +7968,10 @@ function frame() {
   else VM.root.visible = false;
   if (window.__camOverride && playing) { const o = window.__camOverride; camera.position.set(...o.pos); camera.lookAt(...o.look); VM.root.visible = false; } // 테스트용 카메라
   safe('hud', () => HUD.update(dt));
+  safe('warm', () => skinWarmTick(dt || 0));
+  // 그림자: '높음'이 아니면 두 프레임에 한 번만 다시 그려요 (그림자 그리기가 제일 무거워요)
+  const hiQ = SETTINGS.quality === 'high'; renderer.shadowMap.autoUpdate = hiQ;
+  if (!hiQ && ((G.frameN = (G.frameN || 0) + 1) % 2 === 0)) renderer.shadowMap.needsUpdate = true;
   renderer.autoClear = true;
   renderer.render(scene, camera);
   if (VM.root.visible) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(VM.scene, VM.cam); }
@@ -11476,7 +11480,7 @@ function boltFinisher(pos, sk) {
     c.scale.set(rand(6, 12), rand(2.2, 3.6), rand(6, 12)); c.rotation.y = Math.random() * 3; cg.add(c);
   }
   try { AU.stormStart(pos); } catch (e) {}
-  F.light = new THREE.PointLight(F.pal.light, 0, 40, 1.6); F.light.position.set(pos.x, pos.y + 4, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(F.pal.light, 0, 40, 1.6); F.light.position.set(pos.x, pos.y + 4, pos.z);
 }
 function skyBoltMesh(from, to, P) { // 하늘 → 땅 지그재그 번개 (가지 포함)
   const g = new THREE.Group();
@@ -11571,7 +11575,7 @@ function iceFinisher(pos, sk, victim) {
   F.snowP = add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.28, map: vTex('snow', sk), transparent: true, opacity: 0, depthWrite: false, fog: false }))); F.snowP.frustumCulled = false;
   // 땅에 깔리는 서리
   F.frost = add(new THREE.Mesh(new THREE.CircleGeometry(6, 40), new THREE.MeshBasicMaterial({ map: vTex('snow', sk), color: P.part, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }))); F.frost.rotation.x = -Math.PI / 2; F.frost.position.set(pos.x, pos.y + 0.03, pos.z);
-  F.light = add(new THREE.PointLight(P.light, 0, 18, 1.5)); F.light.position.set(pos.x, pos.y + 2, pos.z);
+  F.light = finLight(P.light, 0, 18, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   F.mat = new THREE.MeshStandardMaterial({ color: P.block, roughness: 0.05, metalness: 0.2, emissive: P.blockE, emissiveIntensity: 0.5, transparent: true, opacity: 0.6, flatShading: true, depthWrite: false });
   iceFlowMat(F.mat, 0.9, P.flame, P.hot);
   F.shardMat = new THREE.MeshStandardMaterial({ color: P.block, roughness: 0.05, metalness: 0.2, emissive: P.blockE, emissiveIntensity: 0.5, transparent: true, opacity: 0.85, flatShading: true });
@@ -11665,7 +11669,7 @@ function waterFinisher(pos, sk) {
   // 터질 때 퍼지는 큰 물결 고리 + 물웅덩이
   for (let i = 0; i < 4; i++) { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: rt, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))); m.rotation.x = -Math.PI / 2; m.position.set(pos.x, pos.y + 0.03, pos.z); F.rings.push({ m, t: -1 }); }
   F.pool = add(new THREE.Mesh(new THREE.CircleGeometry(4, 32), new THREE.MeshStandardMaterial({ color: P.mid, roughness: 0.04, metalness: 0.45, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }))); F.pool.rotation.x = -Math.PI / 2; F.pool.position.set(pos.x, pos.y + 0.025, pos.z);
-  F.light = add(new THREE.PointLight(P.light, 0, 30, 1.4)); F.light.position.copy(F.orb.position);
+  F.light = finLight(P.light, 0, 30, 1.4); F.light.position.copy(F.orb.position);
   try { AU.waterStart(pos); } catch (e) {}
 }
 const _wv = new V3();
@@ -11726,7 +11730,7 @@ function fireFinisher(pos, sk) {
   const NE = 260, ea = new Float32Array(NE * 3); F.emb = []; for (let i = 0; i < NE; i++) F.emb.push(new V3(pos.x + rand(-30, 30), pos.y + rand(0, 18), pos.z + rand(-30, 30)));
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ea, 3));
   F.embers = add(new THREE.Points(eg, new THREE.PointsMaterial({ color: P.part, size: 0.16, map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
-  F.light = add(new THREE.PointLight(P.light, 0, 40, 1.4)); F.light.position.set(pos.x, pos.y + 3, pos.z);
+  F.light = finLight(P.light, 0, 40, 1.4); F.light.position.set(pos.x, pos.y + 3, pos.z);
   try { AU.fireStart(pos); } catch (e) {}
 }
 function fireTick(F, dt, k) {
@@ -11822,7 +11826,7 @@ function voidFinisher(pos, sk) {
   F.stars.renderOrder = F.neb.renderOrder = -5;
   H.traverse(o => { if (o.material) { o.material.depthTest = false; o.renderOrder = 10; } }); // 벽 뒤에 있어도 블랙홀은 보여요
   glow.renderOrder = 10; F.disk.renderOrder = 11; core.renderOrder = 12; ring.renderOrder = 13; F.parts.renderOrder = 14; // 빛 → 원반 → 검은 구멍 → 빛나는 테두리 순서로 그려요
-  F.light = add(new THREE.PointLight(F.pal.light, 0, 30, 1.5)); F.light.position.copy(H.position);
+  F.light = finLight(F.pal.light, 0, 30, 1.5); F.light.position.copy(H.position);
   try { AU.voidStart(pos); } catch (e) {}
 }
 function voidTick(F, dt, k) {
@@ -11850,7 +11854,7 @@ function voidTick(F, dt, k) {
 function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래대로 (다음 라운드 시작할 때)
   SKFX.roundKills = 0;
   const F = SKFX.fin; if (!F) return;
-  SKFX.fin = null; if (F.onClear) try { F.onClear(); } catch (e) {}
+  SKFX.fin = null; FIN_LIGHT.intensity = 0; if (F.onClear) try { F.onClear(); } catch (e) {}
   if (F.hidRoot) F.hidRoot.visible = true; // 얼음으로 부서진 몸은 다음 라운드에 다시 보여요
   if (G.state === 'pre' || G.state === 'menu') try { AU.thunderStop(); } catch (e) {}
   for (const o of F.objs) { scene.remove(o); o.traverse && o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
@@ -11858,7 +11862,7 @@ function skinFxClear() { // 마무리 모션을 다 지우고 하늘을 원래�
 }
 // ---------- 자세히 보기(Y) 스킨 효과: 번개 = 총 전체에 번개가 파지지직 / 블랙홀 = 총 옆에 작은 블랙홀이 생겨 빛을 빨아들여요 ----------
 const INSP = { g: null, sk: null, host: null, zapT: 0 };
-function inspectFxClear() { ICE_FROST.value = 0; WOOD_GROW.value = 0; if (INSP.restore) { try { INSP.restore(); } catch (e) {} INSP.restore = null; } INSP.holoK = false; if (INSP.host && INSP.host.visible === false) INSP.host.visible = true; if (INSP.ext && !INSP.toggled && INSP.knife) { const L = iceLong(); INSP.ext.visible = L; INSP.ext.scale.set(1, 1, L ? 1 : 0.001); } INSP.ext = null; INSP.knife = false; if (INSP.wMats) { for (const M of INSP.wMats) M.opacity = 1; INSP.wMats = null; } if (INSP.scopes) { for (const o of INSP.scopes) o.visible = true; INSP.scopes = null; } if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2.traverse(c => { if (c.geometry && !c.isSprite && !c.geometry.userData.keep) c.geometry.dispose(); }); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) !== 'bolt' && INSP.e0 !== undefined) INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
+function inspectFxClear() { if (VM_LIGHT.parent !== VM.root) VM.root.add(VM_LIGHT); VM_LIGHT.intensity = 0; ICE_FROST.value = 0; WOOD_GROW.value = 0; if (INSP.restore) { try { INSP.restore(); } catch (e) {} INSP.restore = null; } INSP.holoK = false; if (INSP.host && INSP.host.visible === false) INSP.host.visible = true; if (INSP.ext && !INSP.toggled && INSP.knife) { const L = iceLong(); INSP.ext.visible = L; INSP.ext.scale.set(1, 1, L ? 1 : 0.001); } INSP.ext = null; INSP.knife = false; if (INSP.wMats) { for (const M of INSP.wMats) M.opacity = 1; INSP.wMats = null; } if (INSP.scopes) { for (const o of INSP.scopes) o.visible = true; INSP.scopes = null; } if (INSP.g2) { INSP.g2.parent && INSP.g2.parent.remove(INSP.g2); INSP.g2.traverse(c => { if (c.geometry && !c.isSprite && !c.geometry.userData.keep) c.geometry.dispose(); }); INSP.g2 = null; } if (INSP.g) { INSP.g.parent && INSP.g.parent.remove(INSP.g); INSP.g.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); }); } if (INSP.M && skBase(INSP.sk) !== 'bolt' && INSP.e0 !== undefined) INSP.M.energy.emissiveIntensity = INSP.e0; INSP.g = null; INSP.sk = null; INSP.host = null; }
 function inspectSkinOf(p) { return p.mode === 'fist' ? skinFor('knife') : p.mode === 'gun' && p.w ? p.w.sk : null; }
 function inspectFxTick(dt) {
   const p = PLAYER, on = p && p.inspectT > 0 && !p.dead && !CAM.tpp, sk = on ? inspectSkinOf(p) : null;
@@ -11881,7 +11885,7 @@ function inspectFxTick(dt) {
     if (skBase(sk) === 'bolt') {
       INSP.arcs = [];
       for (let a = 0; a < 26; a++) { const segs = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.003, 1), a % 4 === 0 ? (SM.core || SKM.core) : a % 2 ? (SM.glow || SKM.glow) : (SM.arc || SKM.arc)); m.frustumCulled = false; m.renderOrder = 6; g.add(m); segs.push(m); } INSP.arcs.push(segs); }
-      INSP.light = new THREE.PointLight(INSP.P.glow, 0, 0.8); g.add(INSP.light);
+      INSP.light = vmLight(INSP.P.glow, 0.8, g);
     } else if (skBase(sk) === 'wood') { woodInspectInit(p, host, sk);
     } else if (SKIN_EXT[skBase(sk)]) { SKIN_EXT[skBase(sk)].inspInit(p, host, sk, box);
     } else if (skBase(sk) === 'cyber') { cyberInspectInit(p, host, sk, box);
@@ -11908,7 +11912,7 @@ function inspectFxTick(dt) {
       const g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2; INSP.flames = [];
       const tex = vTex('fire', sk);
       for (let i = 0; i < 90; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); m.renderOrder = 20; g2.add(m); INSP.flames.push({ m, life: 0, max: 1, sc: 0.03 }); }
-      INSP.light = new THREE.PointLight(INSP.P.light, 0, 0.9); g2.add(INSP.light);
+      INSP.light = vmLight(INSP.P.light, 0.9, g2);
       INSP.spawnV = (v) => { const a = INSP.verts[Math.floor(Math.random() * INSP.verts.length)]; host.localToWorld(v.copy(a)); return VM.root.worldToLocal(v); };
       INSP.crT = 0;
     } else { // 블랙홀: 예전처럼 총(칼) 옆에 붙어서 같이 움직여요. 긴 총도 화면에 보이게 손 가까운 쪽에 붙여요
@@ -12403,7 +12407,7 @@ function woodFinisher(pos, sk) {
   F.mist = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ map: vTex('glow', sk), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   F.mist.rotation.x = -Math.PI / 2; F.mist.position.y = 0.08; F.mist.scale.setScalar(4.5); T.add(F.mist);
   F.haze = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('glow', sk), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); F.haze.position.y = 0.7; F.haze.scale.set(5, 2.2, 1); T.add(F.haze);
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   try { AU.woodStart(pos); } catch (e) {}
 }
 function woodTick(F, dt, k) {
@@ -12611,7 +12615,7 @@ function cyberFinisher(pos, sk) {
   for (let i = 0; i < 260; i++) { const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 2.6; F.px.push({ p: new V3(Math.cos(a) * r, rand(0, 4), Math.sin(a) * r), sp: rand(0.4, 1.4) }); }
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pa, 3));
   F.pxP = new THREE.Points(pg, mat(new THREE.PointsMaterial({ map: new THREE.CanvasTexture(pc), color: P.part, size: 0.09, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))); F.pxP.frustumCulled = false; R.add(F.pxP);
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   try { AU.cyberStart(pos); } catch (e) {}
 }
 function cyberTick(F, dt, k) {
@@ -12742,7 +12746,7 @@ function kitFin(type, pos, sk, extra) {
   F.root = new THREE.Group(); F.root.position.copy(pos); scene.add(F.root); F.objs.push(F.root);
   return F;
 }
-function kitFinBursts(F, dt) { F.bursts = F.bursts.filter(B => kitBurstTick(B, dt) || (B.P.parent && B.P.parent.remove(B.P), B.P.geometry.dispose(), false)); }
+function kitFinBursts(F, dt) { F.bursts = F.bursts.filter(B => kitBurstTick(B, dt) || (B.P.parent && B.P.parent.remove(B.P), B.P.geometry.dispose(), B.P.material.dispose(), false)); }
 
 // ================= 🍬 사탕 스킨 =================
 // 총: 반짝이는 사탕 (딸기 줄무늬 + 알록달록 스프링클 + 젤리 구슬) / 칼 = 지팡이 사탕 단검
@@ -12851,7 +12855,7 @@ function candyFinisher(pos, sk) {
   F.ground.rotation.x = -Math.PI / 2; F.ground.position.y = 0.03; R.add(F.ground);
   // 포장 사탕 비
   for (let i = 0; i < 46; i++) { const c = candyWrapped(P.sp[i % P.sp.length]); c.position.set(rand(-5, 5), rand(8, 20), rand(-5, 5)); c.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); c.visible = false; R.add(c); F.candies.push({ m: c, v: new V3(0, -rand(2, 5), 0), w: new V3(rand(-5, 5), rand(-5, 5), rand(-5, 5)), at: rand(0.6, 2.4), rest: false }); }
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 3, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 3, pos.z);
   try { AU.candyStart(pos); } catch (e) {}
 }
 function candyTick(F, dt, k) {
@@ -12997,7 +13001,7 @@ function goldFinisher(pos, sk) {
   for (let i = 0; i < NS; i++) { const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 4; F.spk.push({ p: new V3(Math.cos(a) * r, rand(0, 6), Math.sin(a) * r), ph: rand(0, 6.28), sp: rand(0.2, 0.7) }); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sa, 3));
   F.spkP = new THREE.Points(sg, new THREE.PointsMaterial({ map: kitStar(), color: P.part, size: 0.35, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); F.spkP.frustumCulled = false; R.add(F.spkP);
-  F.light = new THREE.PointLight(P.light, 0, 16, 1.4); F.light.position.set(pos.x, pos.y + 3, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 16, 1.4); F.light.position.set(pos.x, pos.y + 3, pos.z);
   try { AU.goldStart(pos); } catch (e) {}
 }
 function goldTick(F, dt, k) {
@@ -13143,7 +13147,7 @@ function sakuraFinisher(pos, sk) {
     x.globalCompositeOperation = 'destination-in'; const rg = x.createRadialGradient(128, 128, 40, 128, 128, 128); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = rg; x.fillRect(0, 0, 256, 256); }), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
   F.carpet.rotation.x = -Math.PI / 2; F.carpet.position.y = 0.03; R.add(F.carpet);
   F.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: kitDot(), color: P.light, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); F.glow.position.y = 1.5; F.glow.scale.set(4, 6, 1); R.add(F.glow);
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2.5, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2.5, pos.z);
   try { AU.sakuraStart(pos); } catch (e) {}
 }
 function sakuraTick(F, dt, k) {
@@ -13282,7 +13286,7 @@ function ghostFinisher(pos, sk) {
   for (let i = 0; i < 6; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: vTex('fire', sk), color: P.en, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.set(0.5, 0.8, 1); R.add(s); F.wisps.push({ s, a: i / 6 * 6.283, h: rand(0.8, 1.8), r: rand(2.2, 3) }); }
   // 낮게 깔린 안개
   F.mist = []; for (let i = 0; i < 14; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: kitDot(), color: P.part, transparent: true, opacity: 0, depthWrite: false })); s.position.set(rand(-5, 5), rand(0.2, 0.7), rand(-5, 5)); s.scale.set(rand(3, 5), rand(1, 1.6), 1); R.add(s); F.mist.push(s); }
-  F.light = new THREE.PointLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 1.5, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 1.5, pos.z);
   try { AU.ghostStart(pos); } catch (e) {}
 }
 function ghostTick(F, dt, k) {
@@ -13393,7 +13397,7 @@ function retroFinisher(pos, sk, victim) {
   F.text = holoPlane(holoTex('GAME OVER', null, P.ui, 16), 5.5); F.text.material.blending = THREE.NormalBlending; F.text.material.color.set(0xffffff); F.text.position.y = 3.2; F.text.visible = false; R.add(F.text);
   F.textBg = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false })); F.textBg.position.set(0, 3.2, -0.02); R.add(F.textBg);
   F.score = holoPlane(holoTex('+100', null, '#ffe04a', 12), 1.6); F.score.material.blending = THREE.NormalBlending; F.score.position.y = 2.0; F.score.visible = false; R.add(F.score);
-  F.light = new THREE.PointLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   try { AU.retroStart(pos); } catch (e) {}
 }
 function retroCoin(P) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#ffe04a' }), d = new THREE.MeshBasicMaterial({ color: '#c08a00' });
@@ -13531,7 +13535,7 @@ function pirateFinisher(pos, sk) {
   R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z); // +z = 카메라 쪽
   F.ship = pirateShip(sk); F.ship.scale.setScalar(1.3); R.add(F.ship);
   F.chest = pirateChest(sk); F.chest.position.set(0, 12, 0); F.chest.visible = false; R.add(F.chest);
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   F.cm = goldCoinMat({ ...SKIN_CH.gold[''] });
   try { AU.pirateStart(pos); } catch (e) {}
 }
@@ -13787,6 +13791,12 @@ function dmTimeUp() { // 10분이 지나면: 킬이 가장 많은 사람이 이�
   G.winTo = Math.min(G.winTo, Math.max(1, bs)); // 끝나고 바로 결과 화면으로
 }
 
+// ---- 불빛 재사용: 불빛을 새로 넣거나 빼면 화면의 모든 재질을 다시 만들어서(셰이더 컴파일) 순간 렉이 걸려요.
+// 그래서 마무리 모션용 불빛(장면) 하나, 자세히 보기용 불빛(1인칭 화면) 하나를 처음부터 넣어 두고 꺼 놨다가 빌려 써요.
+const FIN_LIGHT = new THREE.PointLight(0xffffff, 0, 14, 1.5); scene.add(FIN_LIGHT);
+function finLight(color, inten = 0, dist = 14, decay = 1.5) { const l = FIN_LIGHT; l.color.set(color); l.intensity = inten; l.distance = dist; l.decay = decay; return l; }
+const VM_LIGHT = new THREE.PointLight(0xffffff, 0, 1); VM.root.add(VM_LIGHT);
+function vmLight(color, dist, par) { const l = VM_LIGHT; l.color.set(color); l.intensity = 0; l.distance = dist; l.decay = 1; l.position.set(0, 0, 0); par.add(l); return l; }
 // ================= 스킨 도구 모음 2 (크리스마스·천사·로봇 메카·DJ 파티 스킨이 같이 써요) =================
 // 총 무늬 셰이더 넣기: gpos(총 기준 위치)로 무늬를 그리고, 빛나는 부분은 emissive로 더해요
 // uni: { uA: [r,g,b], uB: [r,g,b] } 색 두 개를 셰이더에 넘겨요
@@ -13961,7 +13971,7 @@ function xmasFinisher(pos, sk) {
   F.gift = xmasGift(sk); F.gift.position.y = 12; R.add(F.gift);
   F.man = xmasSnowman(); F.man.position.set(1.4, 0, 0.2); F.man.scale.setScalar(0.001); F.man.visible = false; R.add(F.man);
   F.snow = sk2Fall(R, 260, { w: 7, h: 9, tex: sk2FlakeTex(), size: 0.22, colors: ['#ffffff', '#eef6ff'], fall: 1.2, swayAmt: 0.4 });
-  F.light = new THREE.PointLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2.5, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2.5, pos.z);
   try { AU.xmasStart(pos); } catch (e) {}
 }
 function xmasTick(F, dt) {
@@ -14068,7 +14078,7 @@ function angelFinisher(pos, sk) {
   const hm = new THREE.MeshBasicMaterial({ color: P.acc, transparent: true, opacity: 0, fog: false });
   F.halo = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.075, 10, 40), hm); F.haloG = new THREE.Sprite(new THREE.SpriteMaterial({ map: kitDot(), color: P.glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); F.haloG.scale.set(2.2, 1.2, 1); R.add(F.haloG); F.halo.rotation.x = Math.PI / 2; F.halo.position.y = 3.2; R.add(F.halo);
   F.feathers = sk2Fall(R, 70, { w: 3, h: 7, tex: sk2FeatherTex(), size: 0.26, colors: ['#ffffff', '#fff6dc'], fall: 0.7, swayAmt: 0.8, sway: 1.6 });
-  F.light = new THREE.PointLight(P.light, 0, 16, 1.4); F.light.position.set(pos.x, pos.y + 3, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 16, 1.4); F.light.position.set(pos.x, pos.y + 3, pos.z);
   F.sT = 0; try { AU.angelStart(pos); } catch (e) {}
 }
 function angelTick(F, dt) {
@@ -14185,7 +14195,7 @@ function mechaFinisher(pos, sk) {
   F.fist = mechaFist(sk); F.fist.position.y = 30; R.add(F.fist);
   F.crater = new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0, depthWrite: false })); F.crater.rotation.x = -Math.PI / 2; F.crater.position.y = 0.03; R.add(F.crater);
   F.wave = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 48), new THREE.MeshBasicMaterial({ color: P.en, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); F.wave.rotation.x = -Math.PI / 2; F.wave.position.y = 0.1; R.add(F.wave);
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
   try { AU.mechaStart(pos); } catch (e) {}
 }
 function mechaTick(F, dt) {
@@ -14314,7 +14324,7 @@ function djFinisher(pos, sk) {
   // 조명: 빛 원뿔 세 개가 휙휙
   for (let i = 0; i < 3; i++) { const m = new THREE.MeshBasicMaterial({ color: P.cols[i], transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const geo = new THREE.ConeGeometry(1.2, 7, 20, 1, true); geo.translate(0, -3.5, 0); const c = new THREE.Mesh(geo, m); c.position.set(-2 + i * 2, 7, -1.5); R.add(c); F.spots.push(c); }
-  F.light = new THREE.PointLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 3, pos.z); scene.add(F.light); F.objs.push(F.light);
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 3, pos.z);
   try { AU.djStart(pos); } catch (e) {}
 }
 function djTick(F, dt) {
@@ -14343,6 +14353,51 @@ function djInspectTick(k, dt) {
 }
 SKIN_EXT.dj = { mats: djMats, wrap: djWrapGun, knife: buildNeonStick, knifeName: '네온 막대 칼', finisher: djFinisher, tick: djTick, inspInit: djInspectInit, inspTick: djInspectTick,
   swing: (actor, kind, side, KP, sk) => sk2Swing(actor, kind, side, KP, sk, 'ghost', skPal(sk).cols), bg: 'radial-gradient(ellipse at center,#5a1a6a 0%,#08040e 75%)' };
+
+// ================= 최적화: 마무리 모션 미리 준비 =================
+// 마무리 모션은 처음 나올 때 재질(셰이더)을 새로 만들어서 한 순간 화면이 멈춰요(렉).
+// 그래서 라운드 시작 전 준비 시간에, 내가 끼운 스킨의 마무리 모션을 안 보이는 곳에서 한 번 만들어
+// 셰이더를 미리 컴파일해 두고 바로 지워요. (소리·하늘 바뀜은 안 나요) 스킨마다 한 번만 해요.
+const _skWarmed = new Set();
+function skinWarm() {
+  if (SKFX.fin || typeof PLAYER === 'undefined' || !PLAYER) return;
+  const list = new Set();
+  try { for (const s of LOADOUT.slots) { const k = skinFor(s.id); if (k) list.add(k); } const kn = skinFor('knife'); if (kn) list.add(kn); } catch (e) { return; }
+  const todo = [...list].filter(k => !_skWarmed.has(k));
+  if (!todo.length) return;
+  // 소리는 잠깐 꺼요
+  const muted = {}; for (const k in AU) if (typeof AU[k] === 'function' && k !== 'crowdN') { muted[k] = AU[k]; AU[k] = () => {}; }
+  const sh = G.shake;
+  try {
+    for (const sk of todo) {
+      _skWarmed.add(sk);
+      const victim = { pos: new V3(0, -300, 0), soldier: { root: new THREE.Group(), body: new THREE.Group(), deadT: 0 }, dead: true };
+      try { skinOnKill(PLAYER, victim, { sk }, true); } catch (e) {}
+      const F = SKFX.fin;
+      if (F) {
+        const hid = []; for (const o of F.objs) o.traverse && o.traverse(c => { if (!c.visible) { hid.push(c); c.visible = true; } });
+        try { renderer.compile(scene, camera); } catch (e) {}
+        for (const c of hid) c.visible = false;
+      }
+      skinFxClear();
+    }
+    // 터지는 입자(빛 점·가루) 재질 두 가지도 미리
+    const B1 = kitBurst(scene, 2, { pos: new V3(0, -300, 0), speed: 1, colors: ['#fff'], tex: kitDot(), size: 0.1, add: true });
+    const B2 = kitBurst(scene, 2, { pos: new V3(0, -300, 0), speed: 1, colors: ['#fff'], tex: kitDot(), size: 0.1 });
+    try { renderer.compile(scene, camera); } catch (e) {}
+    for (const B of [B1, B2]) { scene.remove(B.P); B.P.geometry.dispose(); B.P.material.dispose(); }
+  } finally {
+    for (const k in muted) AU[k] = muted[k];
+    G.shake = sh; SKFX.roundKills = 0;
+  }
+}
+// 라운드 준비 시간이 되면 조금 뒤에 한 번 (화면이 멈춰도 싸우는 중이 아니라 괜찮아요)
+let _skWarmT = 0;
+function skinWarmTick(dt) {
+  if (G.state !== 'pre' && G.state !== 'range') { _skWarmT = 0; return; }
+  _skWarmT += dt;
+  if (_skWarmT > 0.6 && _skWarmT - dt <= 0.6) try { skinWarm(); } catch (e) {}
+}
 
 // ================= 시작 =================
 applyQuality();
