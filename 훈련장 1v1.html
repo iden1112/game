@@ -1061,7 +1061,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 179; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 180; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -6630,7 +6630,7 @@ function updatePlayerCamera(dt) {
 const smooth01 = (t) => t * t * (3 - 2 * t);
 
 const INSPECT_DUR = 3.6;
-function isRevolver(p) { return p.mode === 'gun' && p.w && (p.w.id === 'r1895' || p.w.id === 'r45'); }
+function isRevolver(p) { return p.mode === 'gun' && p.w && p.w.id === 'r1895'; } // R45는 돌리기 없이 보통 자세히 보기
 function inspectPose(p) {
   if (p.revSpin > 0) { const w = smooth01(Math.min(1, (p.revT || 0) / 0.35)); return { w, x: -0.03 * w, y: 0.0 * w, z: -0.12 * w, ry: 0.9 * w, rz: 0.15 * w, rx: 0 }; } // 리볼버는 조금 멀리서 돌려요 // 리볼버 돌리는 동안 자세 유지 // 총을 눈앞으로 가져와 옆면을 보여 주고, 천천히 돌려 윗면까지 보여 준 뒤 돌아가요
   const D = p.mode === 'fist' ? 2.6 : INSPECT_DUR, k = clamp(1 - p.inspectT / D, 0, 1);
