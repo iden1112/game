@@ -1061,7 +1061,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 174; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 175; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -10908,7 +10908,7 @@ const LOADOUT_DEFAULT = JSON.parse(JSON.stringify(LOADOUT_BASE));
     for (const k in obj) if (!CLOUD_SKIP.has(k)) put(k, obj[k]);
     SETTINGS.nick = nick;
     if (lo && lo.slots && lo.slots.every(x => WEAPONS[x.id])) LOADOUT = JSON.parse(JSON.stringify(lo));
-    try { if (PLAYER) PLAYER.setLoadout(playerLoadoutList()); } catch (e) {}
+    try { if (PLAYER && (G.state === 'menu' || G.state === 'over' || (G.state === 'pre' && !econOn()))) { PLAYER.setLoadout(playerLoadoutList()); buildViewmodel(); } } catch (e) {} // 경기 중(경제 모드면 준비 시간도)에는 들고 있는 총을 안 바꿔요
     try { renderLoadout(); } catch (e) {}
     refreshSettingsUI();
   };
@@ -12271,7 +12271,7 @@ function skinEquipOnly(s, key) { // 이 스킨을 끼우고, 같은 총의 다�
 }
 function closeSkinShop() { $('skinshop').style.display = 'none'; G.menuOpen = SKSHOP.prevMenu; }
 function skinRefreshPlayer() {
-  try { if (G.state === 'menu' || G.state === 'over' || G.state === 'pre') { PLAYER.setLoadout(playerLoadoutList()); buildViewmodel(); } } catch (e) {}
+  try { if (G.state === 'menu' || G.state === 'over' || (G.state === 'pre' && !econOn())) { PLAYER.setLoadout(playerLoadoutList()); buildViewmodel(); } } catch (e) {}
 }
 {
   const ov = document.createElement('div'); ov.id = 'skinshop'; ov.className = 'overlay'; ov.style.display = 'none'; ov.style.zIndex = '40';
@@ -15354,9 +15354,11 @@ function econSnapshot(a) {
 function econBeforeRound() {
   for (const a of econLocalActors()) {
     if (!a) continue;
+    // 같은 라운드 정보를 다시 받은 경우(연결이 잠깐 어긋났을 때): 산 것·돈을 그대로 둬요
+    if (a.econ && a.econ.round === G.round && G.state === 'pre') { a.econ.gear = econSnapshot(a); a.econ.repeat = true; continue; }
     if (G.round <= 1 || !a.econ) a.econ = { money: ECON_START, streak: 0, gear: null, bought: [] };
     a.econ.gear = (G.round <= 1 || a.dead || !a.weapons.length) ? null : econSnapshot(a);
-    a.econ.bought = [];
+    a.econ.bought = []; a.econ.round = G.round; a.econ.repeat = false;
   }
 }
 // 총 나눠 주고 자리 잡은 뒤: 경제 모드면 가진 장비로 바꿔요
@@ -15370,7 +15372,7 @@ function econAfterRoundSetup() {
     a.helmet = { ...g.helmet }; a.vest = { ...g.vest }; a.soldier.setArmor(a.helmet.lv, a.vest.lv);
     a.throwables = { frag: 0, smoke: 0, flash: 0, ...g.nades }; a.meds = g.meds || 0;
     a.equip(0, true);
-    if (a !== PLAYER) econBotBuy(a);
+    if (a !== PLAYER && !a.econ.repeat) econBotBuy(a);
   }
   G.preT = G.round === 1 ? 15 : 12;
   HUD.message(`라운드 ${G.round}`, `~ 키로 상점 열기 · 내 돈 ${econFmt(PLAYER.econ.money)} · ${G.winTo}점 먼저 따면 승리`, 3.5);
@@ -15588,7 +15590,7 @@ function econRender() {
       items += `<button class="it ${pr > money ? 'no' : ''} ${own ? 'own' : ''}" data-buy="gun:${w.id}">${ECON_CRATE.has(w.id) ? '<span class="cr">보급</span>' : ''}<b>${w.name}</b><small>${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''} 피해 · ${w.mag}발</small><span class="pr">${pr ? econFmt(pr) : '무료'}</span></button>`;
     }
   }
-  const bought = (kind, ref) => E.bought.find(b => b.kind === kind && b.ref === ref);
+  const bought = (kind, ref) => E.bought.find(b => b.kind === kind && (b.ref === ref || (kind === 'gun' && !p.weapons.includes(b.ref) && ref && b.id === ref.id)));
   const rf = (b) => b ? `<button class="rf" data-refund="${E.bought.indexOf(b)}">되팔기 +${econFmt(b.price)}</button>` : '';
   let gear = '<h4>내 장비 (주무기 칸을 누르면 새로 산 총이 그 칸에 들어가요)</h4>';
   const prims = p.weapons.filter(w => !WEAPONS[w.id].side), side = p.weapons.find(w => WEAPONS[w.id].side);
@@ -15627,7 +15629,7 @@ function econBuy(a, key, sel) {
     const ob = old && E.bought.find(b => b.kind === 'gun' && b.ref === old);
     if (ob) { E.money += ob.price; E.bought.splice(E.bought.indexOf(ob), 1); } // 이번에 산 총을 바꿨으면 그 돈은 돌려줘요
     else if (old && !(old.id === 'p92' && !old.sk)) econDrop(a, old, 0.5);
-    E.bought.push({ kind: 'gun', ref: a._given, price: pr });
+    E.bought.push({ kind: 'gun', ref: a._given, id, price: pr });
     return true;
   }
   if (kind === 'helmet' || kind === 'vest') {
@@ -15656,7 +15658,7 @@ function econRefund(a, i) {
   const E = a.econ, b = E.bought[i]; if (!b || G.state !== 'pre') return;
   E.bought.splice(i, 1); E.money += b.price;
   if (b.kind === 'gun') {
-    const wi = a.weapons.indexOf(b.ref);
+    let wi = a.weapons.indexOf(b.ref); if (wi < 0) wi = a.weapons.findIndex(w => w.id === b.id);
     if (wi >= 0) { a.weapons.splice(wi, 1); if (!econHasSide(a)) a.weapons.push(econMakeWeapon(econEntry(a, 'p92'))); a.equip(0, true); if (a === PLAYER) buildViewmodel(); }
   } else if (b.kind === 'helmet' || b.kind === 'vest') { a[b.kind] = { ...b.prev }; a.soldier.setArmor(a.helmet.lv, a.vest.lv); }
   else if (b.kind === 'nade') a.throwables[b.ref] = Math.max(0, (a.throwables[b.ref] || 0) - 1);
