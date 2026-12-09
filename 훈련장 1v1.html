@@ -1061,7 +1061,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 176; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 177; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1373,14 +1373,15 @@ const AU = (() => {
     if (t - lastLocalShot < 0.15) c *= 0.72; // 내가 쏘는 중이면 내 총소리가 또렷하게
     crowd = c;
   }
+  let volMul = 1; // 소음기 낀 스킨 총: 스킨 소리를 잠깐 작게 (withVol)
   function spatial(pos) {
-    if (!pos) return { vol: 1, pan: 0, lp: 20000, dist: 0 };
+    if (!pos) return { vol: volMul, pan: 0, lp: 20000, dist: 0 };
     if (ctx && crowd < 1) { const t = ctx.currentTime; while (rShots.length && rShots[0] < t - 0.3) rShots.shift(); if (rShots.length <= 2 && t - lastLocalShot > 0.15) crowd = 1; }
     const d = camera.position.distanceTo(pos);
     sA.copy(pos).sub(camera.position); sA.y = 0;
     const right = sB.set(1, 0, 0).applyQuaternion(camera.quaternion); right.y = 0; right.normalize();
     const pan = sA.lengthSq() > 0.01 ? clamp(sA.normalize().dot(right), -1, 1) * 0.85 : 0;
-    return { vol: crowd / (1 + d / 14), pan, lp: clamp(18000 / (1 + d / 25), 900, 18000), dist: d };
+    return { vol: volMul * crowd / (1 + d / 14), pan, lp: clamp(18000 / (1 + d / 25), 900, 18000), dist: d };
   }
   function chain(s, extra) { // gain → filter → pan → master
     const g = ctx.createGain(); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = s.lp;
@@ -1578,6 +1579,7 @@ const AU = (() => {
     get _buf() { return BUF; },
     prep(id, cat) { prepGun(id, cat); },
     crowdN() { return rShots.length; },
+    withVol(m, fn) { volMul = m; try { fn(); } finally { volMul = 1; } },
     shot(pos, cat, suppressed, local, id, sk) { // sk: 번개 스킨이면 원래 총소리를 낮고 작게 깔고 그 위에 번개 소리 (boltShot)
       if (!ctx) return; const t = ctx.currentTime; crowdUpd(t, local);
       const s = spatial(local ? null : pos), p = P[cat] || P.AR;
@@ -1587,7 +1589,7 @@ const AU = (() => {
       const lite = busy > (local ? 14 : 8) || (!local && nR > 4);
       const delay = local ? 0 : s.dist / 343 * 0.35;
       const out = chain(s), T0 = t + delay;
-      const V = s.vol * p.vol * (sk ? ({ water: 0.22, cyber: 0.45, ice: 0.45, bolt: 0.45 }[String(sk).split('-')[0]] ?? 0.15) : 1); // 스킨이면 원래 총소리는 아주 작게 깔기만 (스킨 소리가 잘 들리게)
+      const V = s.vol * p.vol * (suppressed && !local ? 0.6 : 1) * (sk && !suppressed ? ({ water: 0.22, cyber: 0.45, ice: 0.45, bolt: 0.45 }[String(sk).split('-')[0]] ?? 0.15) : 1); // 스킨이면 원래 총소리는 아주 작게 깔기만 (스킨 소리가 잘 들리게)
       if (cat === 'XB') { // 석궁: 줄이 튕기는 '팅~' + 둔한 '퉁'
         tone(out, T0, 0.22, 210, 120, 0.7 * s.vol, 'triangle');
         tone(out, T0, 0.12, 95, 55, 0.9 * s.vol);
@@ -6205,7 +6207,7 @@ class Actor {
     this.applyRecoil(vk * DEG, hk * DEG);
     // 소리 + 화염
     const muz = this.muzzleWorld(new V3());
-    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id, w.sk); if (w.sk) skinShotSnd(w.sk, muz, this.isPlayer, def.id);
+    AU.shot(muz, def.cat, st.suppressed, this.isPlayer, def.id, w.sk); if (w.sk) AU.withVol(st.suppressed ? 0.22 : 1, () => skinShotSnd(w.sk, muz, this.isPlayer, def.id));
     if (def.cat !== 'XB') muzzleFlash(muz, dir, def.cat === 'SR' || def.cat === 'SG' || def.cat === 'LMG', st.flashHidden);
     else if (w.mag <= 0) { this.cooldown = 0.35; setTimeout(() => { if (this.w === w && w.mag <= 0) this.startReload(); }, 350); } // 석궁: 쏘면 바로 다시 장전
     if (this.onFire) this.onFire(st);
@@ -7369,8 +7371,7 @@ const HUD = {
   hitMarker(kill, head) { /* 히트마커 표시 제거 (v53) */ },
   damaged(dmg, from, info) {
     this.hurtV = Math.min(1, this.hurtV + dmg / 120);
-    if (from && from !== PLAYER) this.dmgDirs.push({ x: from.pos.x, z: from.pos.z, t: 2.2 });
-    else if (info && info.dir) this.dmgDirs.push({ x: PLAYER.pos.x - info.dir.x * 5, z: PLAYER.pos.z - info.dir.z * 5, t: 2.2 });
+    // 맞은 방향 표시는 없앴어요 (v177)
   },
   flashbang(p) { this.flashV = Math.min(4, Math.max(this.flashV, p * 4)); },
   toast(t) { $('toast').textContent = t; UI('toast', 'style.opacity', 1); this.toastT = 1.2; },
@@ -9018,7 +9019,7 @@ function netRecv(m) {
       const o = new V3().fromArray(m.o);
       for (const d of m.d) { spawnBullet(r, o, new V3().fromArray(d), w.stats, 0); BULLETS[BULLETS.length - 1].visual = true; }
       const muz = r.w && r.mode === 'gun' ? r.muzzleWorld(new V3()) : o;
-      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id, w.sk); if (w.sk) skinShotSnd(w.sk, muz, false, w.id);
+      AU.shot(muz, w.stats.cat, w.stats.suppressed, false, w.id, w.sk); if (w.sk) AU.withVol(w.stats.suppressed ? 0.22 : 1, () => skinShotSnd(w.sk, muz, false, w.id));
       if (w.stats.cat !== 'XB') muzzleFlash(muz, new V3().fromArray(m.d[0]), w.stats.cat === 'SR' || w.stats.cat === 'SG', w.stats.flashHidden);
       for (const id in NET.bots) NET.bots[id].hearShot && NET.bots[id].hearShot(r, w.stats.suppressed);
       break;
