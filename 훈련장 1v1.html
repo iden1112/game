@@ -1061,7 +1061,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 178; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 179; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2322,7 +2322,7 @@ const AU = (() => {
     // ---------- 🏺 고대 이집트: 탕 + 모래바람 ----------
     egyptShot(pos, local, id) {
       if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 140) return; const out = chain(s), t = ctx.currentTime, v = (local ? 1.0 : 0.75) * s.vol * 1.3;
-      const Q = { ace32: 1.0, tommy: 1.15, dragunov: 0.85, win94: 0.8, revolver: 0.95 }[id] || 1;
+      const Q = { ace32: 1.0, tommy: 1.15, dragunov: 0.85, win94: 0.8, r45: 0.95, r1895: 0.95 }[id] || 1;
       tone(out, t, 0.18, 120 * Q, 42 * Q, v * 0.8); noise(out, t, 0.16, 'lowpass', 1600 * Q, 0.8, v * 0.7, 0.001); noise(out, t + 0.02, 0.35, 'bandpass', 3200, 1.5, v * 0.1, 0.06);
     },
     egyptKill(n) { if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime; [330, 349, 415, 440, 494].slice(0, 2 + Math.min(3, n)).forEach((f, i) => this.cyberSyn(out, t + i * 0.09, 'sawtooth', f, f, 0.3, 0.03, 2200, 800, 3, 0.01)); },
@@ -11015,7 +11015,7 @@ const SKIN_EXT = {}; // 뒤 파일에서 붙이는 스킨 (사탕·황금·용 �
 const SKIN_ALIAS = { r1895: 'revolver', r45: 'revolver' }; // 리볼버 스킨은 R1895·R45 둘 다
 const SKIN_GUN_NAME = { aug: 'AUG', vector: 'Vector', kar98k: 'Kar98k', knife: '단검', awm: 'AWM', s12k: 'S12K', sks: 'SKS', beryl: 'Beryl M762', revolver: '리볼버', m249: 'M249', sawed: '소드오프', m24: 'M24', ace32: 'ACE32', uzi: '마이크로 UZI', m416: 'M416', ump: 'UMP45', mini14: 'Mini14', s686: 'S686', deagle: '데저트 이글', akm: 'AKM', scar: 'SCAR-L', mk14: 'Mk14 EBR', vss: 'VSS', dbs: 'DBS', p90: 'P90', groza: 'Groza', m16: 'M16A4', slr: 'SLR', mosin: '모신나강', tommy: '토미건', win94: 'Win94', famas: 'FAMAS', g36c: 'G36C', mp5k: 'MP5K', mk12: 'Mk12', dragunov: '드라구노프', skorpion: '스콜피온' };
 function skinKnifeName(k) { if (SKIN_EXT[k] && SKIN_EXT[k].knifeName) return SKIN_EXT[k].knifeName; return k === 'fire' ? '카타나' : k === 'wood' ? '도끼' : k === 'cyber' ? '레이저 단검' : '단검'; }
-function skinFits(sk, id) { const b = skBase(sk); return !!(b && SKIN_DEFS[b] && SKIN_DEFS[b].guns.includes(SKIN_ALIAS[id] || id)); }
+function skinFits(sk, id) { const b = skBase(sk); return !!(b && SKIN_DEFS[b] && (SKIN_DEFS[b].guns.includes(id) || (SKIN_ALIAS[id] && SKIN_DEFS[b].guns.includes(SKIN_ALIAS[id])))); }
 function applyKnifeSkin(g, sk) { // 단검: 번개 = 남색 손잡이 + 하늘색 칼날 / 블랙홀 = 검은 손잡이 + 보라빛 수정 칼날
   sk = sk || 'bolt'; const M = getSkinMats(sk);
   g.updateMatrixWorld(true); const gi = new THREE.Matrix4().copy(g.matrixWorld).invert(), gm = new THREE.Matrix4();
@@ -11133,8 +11133,9 @@ function skinData() {
 }
 function skinFor(id) { // 이 총에 끼울 스킨 (산 것 + 끼워 둔 것)
   const s = skinData();
-  const g = SKIN_ALIAS[id] || id;
-  for (const k in SKIN_DEFS) if (SKIN_DEFS[k].guns.includes(g) && s.own.includes(k + ':' + g) && !s.off[k + ':' + g]) { const c = s.chroma && s.chroma[k + ':' + g]; return c && SKIN_CH[k][c] && s.chOwn.includes(k + ':' + g + '|' + c) ? k + '-' + c : k; }
+  // R45 전용 스킨(천사)처럼 그 총 이름으로 산 스킨이 먼저, 없으면 리볼버 공용 스킨(R1895·R45 둘 다)
+  for (const g of SKIN_ALIAS[id] ? [id, SKIN_ALIAS[id]] : [id])
+    for (const k in SKIN_DEFS) if (SKIN_DEFS[k].guns.includes(g) && s.own.includes(k + ':' + g) && !s.off[k + ':' + g]) { const c = s.chroma && s.chroma[k + ':' + g]; return c && SKIN_CH[k][c] && s.chOwn.includes(k + ':' + g + '|' + c) ? k + '-' + c : k; }
   return null;
 }
 function skinAddPoints(n) {
@@ -12269,7 +12270,8 @@ function renderSkinShop() {
 }
 function skinEquipOnly(s, key) { // 이 스킨을 끼우고, 같은 총의 다른 스킨은 빼요
   const g = key.split(':')[1]; delete s.off[key];
-  for (const k in SKIN_DEFS) { const o = k + ':' + g; if (o !== key && s.own.includes(o)) s.off[o] = true; }
+  const gs = g === 'revolver' ? ['revolver', 'r1895', 'r45'] : [g]; // 리볼버 공용 스킨을 끼우면 R1895·R45 전용 스킨은 빼요
+  for (const k in SKIN_DEFS) for (const gg of gs) { const o = k + ':' + gg; if (o !== key && s.own.includes(o)) s.off[o] = true; }
 }
 function closeSkinShop() { $('skinshop').style.display = 'none'; G.menuOpen = SKSHOP.prevMenu; }
 function skinRefreshPlayer() {
