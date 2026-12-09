@@ -278,6 +278,7 @@ h3.sec{font-size:13px;color:#9aa4ad;margin-bottom:8px;letter-spacing:1px}
   <div class="stabs"><button data-tab="game" class="on">게임</button><button data-tab="ctrl">마우스·조작</button><button data-tab="keys">키 설정</button><button data-tab="video">화면</button><button data-tab="sound">소리</button><button data-tab="xh">조준선</button></div>
   <div class="spane on" data-pane="game">
   <label>봇 난이도</label><select id="set-diff"></select><span></span>
+  <label>경제 모드 (봇전)</label><select id="set-econ"><option value="0">끄기 · 총 골라서 시작</option><option value="1">켜기 · 돈으로 총 사기</option></select><span></span>
   <label>헬멧·조끼</label><select id="set-armor"><option value="0">없음</option><option value="1">1레벨</option><option value="2">2레벨</option><option value="3">3레벨</option></select><span></span>
   </div>
   <div class="spane" data-pane="ctrl">
@@ -1060,7 +1061,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 173; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 174; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1073,7 +1074,7 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI;
 const _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _v4 = new V3();
 
 const SETTINGS = {
-  sens: 1.0, adsSens: 0.8, fov: 75, difficulty: 1, armor: 2, volume: 0.8,
+  sens: 1.0, adsSens: 0.8, fov: 75, difficulty: 1, armor: 2, econ: false, volume: 0.8,
   aimMode: 'pubg', crouchMode: 'toggle', leanMode: 'hold', sprintMode: 'hold', nick: '', quality: 'mid',
   xh: { preset: 'pubg', color: '#ffffff', len: 10, th: 2, gap: 4, dot: 0, out: 1, dyn: 1 }, ret: {},
 };
@@ -2550,7 +2551,7 @@ const BLOCK_KEYS = ['F3', 'Tab', 'AltLeft', 'AltRight', 'Space', 'Backquote', 'K
 // 게임 안에서는 늘 '기본 키 이름'으로 확인해요. 바꾼 키를 누르면 기본 키를 누른 것으로 바꿔 줘요.
 const KEY_ACTIONS = [
   ['이동', [['앞으로', 'KeyW'], ['뒤로', 'KeyS'], ['왼쪽', 'KeyA'], ['오른쪽', 'KeyD'], ['달리기 · 숨 참기', 'ShiftLeft'], ['점프 · 넘기', 'Space'], ['앉기', 'KeyC'], ['엎드리기', 'KeyZ'], ['왼쪽 기울이기', 'KeyQ'], ['오른쪽 기울이기', 'KeyE'], ['둘러보기', 'AltLeft']]],
-  ['무기', [['재장전 · 쿠킹', 'KeyR'], ['단발/점사/연사', 'KeyB'], ['1번 무기', 'Digit1'], ['2번 무기', 'Digit2'], ['3번 무기 (권총)', 'Digit3'], ['투척물', 'KeyG'], ['투척물 바꾸기', 'Digit5'], ['구급상자', 'Digit4'], ['단검', 'KeyX'], ['총 자세히 보기', 'KeyY']]],
+  ['무기', [['재장전 · 쿠킹', 'KeyR'], ['단발/점사/연사', 'KeyB'], ['1번 무기', 'Digit1'], ['2번 무기', 'Digit2'], ['3번 무기 (권총)', 'Digit3'], ['투척물', 'KeyG'], ['총 버리기 (경제 모드)', 'KeyH'], ['총 줍기 (경제 모드)', 'KeyF'], ['투척물 바꾸기', 'Digit5'], ['구급상자', 'Digit4'], ['단검', 'KeyX'], ['총 자세히 보기', 'KeyY']]],
   ['기타', [['1인칭/3인칭', 'KeyV'], ['핑 찍기', 'F3'], ['점수판', 'Tab'], ['총 고르기', 'Backquote'], ['채팅', 'Enter']]],
 ];
 const KEY_DEFAULTS = new Set(KEY_ACTIONS.flatMap(g => g[1].map(a => a[1])));
@@ -5577,12 +5578,13 @@ function applyBulletDamage(b, victim, part, hp, dir) {
   if (head && victim.helmet.lv > 0) { dmg *= 1 - ARMOR.helmet.red[victim.helmet.lv]; victim.helmet.dur -= dmg; if (victim.helmet.dur <= 0) victim.breakArmor('helmet'); }
   if (part === 'torso' && victim.vest.lv > 0) { dmg *= 1 - ARMOR.vest.red[victim.vest.lv]; victim.vest.dur -= dmg * 0.8; if (victim.vest.dur <= 0) victim.breakArmor('vest'); }
   if (part !== 'head' && b.st.def.cat === 'SR') { // 저격총 몸샷: 조끼 없으면 2방, 조끼 있으면 레벨만큼 더 버텨요 (1·2레벨 3방, 3레벨 4방)
-    dmg = MAX_HP / 2;
-    if (part === 'torso' && victim.vest.lv > 0) dmg *= 1 - ARMOR.vest.red[victim.vest.lv] * 0.75;
+    if (econOn()) dmg = part === 'torso' ? econSniperBody(b.st.def.id, base, victim) : base * 1.95 * 0.7;
+    else { dmg = MAX_HP / 2;
+    if (part === 'torso' && victim.vest.lv > 0) dmg *= 1 - ARMOR.vest.red[victim.vest.lv] * 0.75; }
   }
   if (part === 'leg' && b.st.def.cat !== 'XB') { // 다리는 언제나 몸통보다 덜 아파요 (조끼를 입어도): 같은 총알이 몸통에 맞았을 때의 85%를 넘지 않게
     const vr = victim.vest.lv > 0 ? ARMOR.vest.red[victim.vest.lv] : 0;
-    const torso = b.st.def.cat === 'SR' ? MAX_HP / 2 * (1 - vr * 0.75) : base * (c.body || 1) * (1 - vr);
+    const torso = b.st.def.cat === 'SR' ? (econOn() ? econSniperBody(b.st.def.id, base, victim) : MAX_HP / 2 * (1 - vr * 0.75)) : base * (c.body || 1) * (1 - vr);
     dmg = Math.min(dmg, torso * 0.85);
   }
   if (b.st.def.cat === 'XB') { // 석궁: 머리 한 방, 몸 두 방, 다리 세 방 (헬멧·조끼 상관없이)
@@ -6286,6 +6288,7 @@ class Actor {
     this.dead = true; this.ads = false; this.pin = false; this.trigger = false; this.vault = null;
     const myId = this === PLAYER ? NET.id : this.netId;
     if ((this === PLAYER || this.netBot) && NET.active) netSend({ t: 'died', killer: !from || from === this ? myId : from === PLAYER ? NET.id : from.netId, as: assists.map(a => a === PLAYER ? NET.id : a.netId), weapon: info && info.weapon, head: !!(info && info.head), dist: info && info.dist || 0, sk: info && info.sk || undefined }, '*', myId);
+    try { econOnDeath(this, from); } catch (e) { console.warn(e); }
     GAME.onKill(from, this, info);
   }
 }
@@ -6477,7 +6480,8 @@ function playerInput(dt) {
   if (P.KeyV) { CAM.tpp = !CAM.tpp; HUD.toast(CAM.tpp ? '3인칭' : '1인칭'); }
   CAM.free = !!(K.AltLeft || K.AltRight) && !p.ads && !INPUT.rmb && !(p.w && p.w.id === 'win94' && p.adsT > 0);
   // 무기 바꾸기
-  if (P.Digit1) p.equip(0); if (P.Digit2) p.equip(1); if (P.Digit3) p.equip(2);
+  for (const [k, n] of [['Digit1', 0], ['Digit2', 1], ['Digit3', 2]]) if (P[k]) { const i = econSlotIndex(p, n); if (i >= 0) p.equip(i); }
+  econInput(p, P);
   if (P.Digit5 || P.KeyG) p.equipThrow();
   if (P.KeyX) p.holster(); // 총 넣기 → 단검
   if (P.F3 && !p.dead) playerPing(); // 핑 찍기
@@ -7440,7 +7444,7 @@ const HUD = {
       UI('w-ammo', 'innerHTML', `<span class="${w.mag <= w.stats.mag * 0.25 ? 'low' : ''}">${w.mag}</span><small> / ${w.reserve}</small>`);
       UI('w-mode', 'textContent', p.reloadT > 0 ? '재장전 중…' : { S: '단발', B: '점사', A: '연사' }[w.fireMode] || '');
     }
-    UI('slots', 'innerHTML', p.weapons.map((x, i) => `<div class="slot ${p.mode === 'gun' && i === p.cur ? 'on' : ''}"><span>${i + 1}</span>${x.stats.def.name}<em>${attSummary(x.att)}</em></div>`).join('')
+    UI('slots', 'innerHTML', p.weapons.map((x, i) => `<div class="slot ${p.mode === 'gun' && i === p.cur ? 'on' : ''}"><span>${typeof econOn === 'function' && econOn() ? (WEAPONS[x.id].side ? 3 : p.weapons.slice(0, i).filter(y => !WEAPONS[y.id].side).length + 1) : i + 1}</span>${x.stats.def.name}<em>${attSummary(x.att)}</em></div>`).join('')
       + `<div class="slot ${p.mode === 'throw' ? 'on' : ''}"><span>5</span>수류탄 ${p.throwables.frag} · 연막 ${p.throwables.smoke} · 섬광 ${p.throwables.flash}</div>`);
     // 쿠킹 바
     const cookOn = p.mode === 'throw' && p.cookT >= 0;
@@ -7641,14 +7645,14 @@ const GAME = {
     G.mode = 'arena'; G.myTeam = 0; PLAYER.team = undefined; setMap(G.matchMap || 'duel');
     ACTORS.length = 0; ACTORS.push(PLAYER, BOT); BOT.soldier.setVisible(true);
     for (const a of RANGE.dummies) a.soldier.setVisible(false);
-    G.score = [0, 0]; G.round = 0; G.time = 0; resetKD(); PLAYER.name = NICK();
+    G.score = [0, 0]; G.round = 0; G.time = 0; resetKD(); PLAYER.name = NICK(); ECON.on = !!SETTINGS.econ;
     $('start').style.display = 'none'; $('end').style.display = 'none';
     this.newRound();
     lockPointer();
   },
   // side: true 면 내가 북쪽(+z)에서 시작
   newRound(sideOverride) {
-    G.round++;
+    G.round++; econBeforeRound();
     clearCombat();
     if (G.mode !== 'mp') setMap(G.matchMap || 'duel');
     WORLD.bounds = WORLD.map.bounds;
@@ -7671,11 +7675,11 @@ const GAME = {
     }
     G.state = 'pre'; G.preT = G.round === 1 ? 10 : 8; G.roundT = ROUND_TIME; G.dealt = new Map(); HUD.showDealt(false); clearBloodSplats(); skinFxClear();
     HUD.message(`라운드 ${G.round}`, `~ 키로 총 바꾸기 · ${G.winTo}점 먼저 따면 승리`, 3);
-    buildViewmodel();
+    econAfterRoundSetup(); buildViewmodel();
     if (mp) { NET.myLoadoutKey = ''; }
   },
   newRoundMP(spawns) {
-    G.round++;
+    G.round++; econBeforeRound();
     clearCombat();
     WORLD.bounds = WORLD.map.bounds;
     PLAYER.setLoadout(playerLoadoutList());
@@ -7704,6 +7708,7 @@ const GAME = {
     if (isDM()) for (const a of ACTORS) if (a === PLAYER || (a.isBot && NET.host)) { const [x, z, y] = dmPickSpawn(a); a.pos.set(x, 0, z); a.yaw = y; a.pitch = 0; }
     CAM.eyeSmooth.copy(PLAYER.eyePos);
     if (isDM()) HUD.message('데스매치', `${NET.lobby.players.length}명 · 모두가 적 · 죽으면 ${DM_RESP}초 뒤 부활 · ${G.winTo}킬 먼저 하면 승리`, 4); else HUD.message(`라운드 ${G.round}`, isFFA() ? `개인전 ${NET.lobby.players.length}명 · 모두가 적 · ~ 키로 총 바꾸기 · ${G.winTo}점 선승` : `${TEAM_NAME[G.myTeam]} 팀 · ${n0}대${n1} · ~ 키로 총 바꾸기 · ${G.winTo}점 선승`, 3);
+    if (!isDM()) econAfterRoundSetup();
     buildViewmodel();
   },
   showRoundEnd(m) {
@@ -7715,6 +7720,7 @@ const GAME = {
       else HUD.message(w < 0 ? '무승부' : `${teamLabel(w)} 님 승리`, m.why === 'dm' ? `${G.winTo}킬 달성` : '시간 종료', 5, w < 0 ? '' : 'lose');
       return;
     }
+    econRoundEnd(w);
     const sub = m.why === 'time' ? (ffa ? '시간 종료 · 체력이 가장 많은 사람이 이겨요' : '시간 종료 · 남은 체력이 많은 팀이 이겨요') : '';
     if (w < 0) HUD.message('무승부', sub || (ffa ? '모두 쓰러졌어요' : '양쪽 모두 쓰러졌어요'), 3.5);
     else if (w === G.myTeam) HUD.message('라운드 승리', sub || (ffa ? '마지막까지 살아남았어요!' : `${TEAM_NAME[w]} 팀이 이겼어요`), 3.5, 'win');
@@ -7722,7 +7728,7 @@ const GAME = {
     G.state = 'post'; G.postT = 7; // 라운드 사이 쉬는 시간 (마무리 모션 끝까지 보이게 3초 늘림) PLAYER.trigger = false; HUD.showDealt(true);
   },
   goLive() {
-    G.state = 'live'; AU.beep(990, 0.25, 0.3); HUD.message('전투 시작!', '', 1.2);
+    G.state = 'live'; AU.beep(990, 0.25, 0.3); HUD.message('전투 시작!', '', 1.2); econCloseShop(true); if (econOn() && PLAYER.w && WEAPONS[PLAYER.w.id].side && econPrimCount(PLAYER) > 0 && PLAYER.mode === 'gun') PLAYER.equip(0, true);
     if (G.menuOpen && $('loadout').style.display !== 'none') closeLoadout(true);
     if (G.mode === 'mp' && NET.host) netSend({ t: 'go' });
   },
@@ -7747,6 +7753,7 @@ const GAME = {
     const E = enemy();
     const pWin = victim === E;
     if (pWin) G.score[0]++; else G.score[1]++;
+    econRoundEndArena(pWin ? 1 : -1);
     const head = info && info.head ? ' <b class="hs">헤드샷</b>' : '';
     const dist = info && info.dist ? ` ${Math.round(info.dist)}m` : '';
     const kname = killer === victim || !killer ? victim.name : killer.name;
@@ -7762,6 +7769,7 @@ const GAME = {
     const ph = PLAYER.health, eh = enemy().health;
     const res = Math.abs(ph - eh) < 0.5 ? 0 : ph > eh ? 1 : -1;
     if (res > 0) G.score[0]++; else if (res < 0) G.score[1]++;
+    econRoundEndArena(res);
     this.showTimeUp(res);
     if (G.mode === 'mp') netSend({ t: 'timeup', score: G.score, res });
   },
@@ -7772,6 +7780,7 @@ const GAME = {
     G.state = 'post'; G.postT = 6.5; HUD.showDealt(true);
   },
   update(dt) {
+    try { econTick(dt); } catch (e) {}
     const mpClient = G.mode === 'mp' && !NET.host;
     if (G.state === 'pre') {
       if (!G.menuOpen || G.mode === 'mp') G.preT -= dt;
@@ -7815,6 +7824,7 @@ const GAME = {
 // ================= 총 고르기 메뉴 (~ 키) =================
 let LO = { slot: 0, cat: 'AR' };
 function openLoadout() {
+  if (econOn() && (G.state === 'pre' || G.state === 'live' || G.state === 'post')) { econOpenShop(); return; }
   const dmIdle = isDM() && G.state === 'live' && !PLAYER.dead && PLAYER.protUntil > performance.now();
   if (G.state !== 'pre' && G.state !== 'menu' && G.state !== 'range' && !dmIdle) { if (isDM()) { HUD.toast('다시 태어나서 안 움직였을 때만 총을 바꿀 수 있어요'); return; } HUD.toast('라운드 시작 전에만 총을 바꿀 수 있어요'); return; }
   if ($('rangemenu').style.display !== 'none') closeRangeMenu(true);
@@ -8010,6 +8020,7 @@ function setupMenus() {
     const kc = mapKey(e.code) || (e.code === 'Escape' ? 'Escape' : '');
     if (kc === 'Backquote') { e.preventDefault(); if ($('loadout').style.display !== 'none') closeLoadout(); else openLoadout(); }
     if (kc === 'Tab') { e.preventDefault(); if (G.mode === 'range') { if ($('rangemenu').style.display !== 'none') closeRangeMenu(); else if (!G.menuOpen) openRangeMenu(); } else if (isPlaying()) HUD.showBoard(true); }
+    if (kc === 'Escape' && ECON.open) { econCloseShop(true); return; }
     if (kc === 'Escape') { if ($('loadout').style.display !== 'none') closeLoadout(true); else if ($('rangemenu').style.display !== 'none') { closeRangeMenu(true); window.onPointerUnlock(); } }
   });
 }
@@ -8182,6 +8193,7 @@ function clearCombat() {
   for (const g of GRENADES) scene.remove(g.mesh); GRENADES.length = 0;
   for (const s of WORLD.smokes) for (const p of s.puffs) scene.remove(p.sprite); WORLD.smokes.length = 0;
   for (const d of decals) if (d) d.position.y = -100;
+  if (typeof econClearPickups === 'function') econClearPickups();
 }
 // ---- 타겟 연습 ----
 const TP_DIFF = { easy: { name: '쉬움', life: 3.0, gap: 0.5 }, medium: { name: '보통', life: 1.6, gap: 0.35 }, hard: { name: '어려움', life: 0.95, gap: 0.25 } };
@@ -8789,7 +8801,8 @@ function renderLobby() {
   const box = $('mp-lobby');
   if (!L.players.length) { box.style.display = 'none'; return; }
   box.style.display = 'block';
-  const armBtns = ['없음', '1레벨', '2레벨', '3레벨'].map((n, i) => `<button class="${(L.armor ?? SETTINGS.armor) === i ? 'on' : ''}" data-armor="${i}" ${host ? '' : 'disabled'}>${n}</button>`).join('');
+  const armBtns = L.econ && !L.dm ? '<span style="color:#9aa4ad;font-size:12px">경제 모드: 상점에서 사요</span>' : ['없음', '1레벨', '2레벨', '3레벨'].map((n, i) => `<button class="${(L.armor ?? SETTINGS.armor) === i ? 'on' : ''}" data-armor="${i}" ${host ? '' : 'disabled'}>${n}</button>`).join('');
+  const ecoRow = L.dm ? '' : `<div class="attrow"><span>경제 모드</span><button class="${!L.econ ? 'on' : ''}" data-econ="0" ${host ? '' : 'disabled'}>끄기 (총 골라서 시작)</button><button class="${L.econ ? 'on' : ''}" data-econ="1" ${host ? '' : 'disabled'}>켜기 (돈으로 사기)</button></div>`;
   const sizeBtns = [1, 2, 3, 4].map(n => `<button class="${!L.ffa && L.size === n ? 'on' : ''}" data-size="${n}" ${host ? '' : 'disabled'}>${n}대${n}</button>`).join('')
     + `<button class="${L.ffa && !L.dm ? 'on' : ''}" data-ffa="1" ${host ? '' : 'disabled'}>개인전 1v1v1v1</button>`
     + `<button class="${L.dm ? 'on' : ''}" data-dm="1" ${host ? '' : 'disabled'}>데스매치 (최대 10명)</button>`;
@@ -8808,7 +8821,7 @@ function renderLobby() {
     for (let i = L.players.length; i < N; i++) col += `<div class="pl empty">빈 자리${host ? `<button data-addbot="0">＋ AI 넣기</button>` : ''}</div>`;
     col += '</div>';
     const ok2 = L.players.length >= 2;
-    box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div><div class="teams">${col}</div>`
+    box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div>${ecoRow}<div class="teams">${col}</div>`
       + (host ? `<div class="row" style="margin:12px 0 0"><button class="btn" id="mp-startgame">게임 시작</button><button class="btn sub" id="mp-fillbots">빈자리 모두 AI로 채우기</button><span class="hint">${ok2 ? '사람이 부족해도 그대로 시작할 수 있어요 (빈자리는 비워 둬도 돼요)' : '혼자여도 시작할 수 있어요 · AI는 자동으로 들어오지 않아요 (원하면 AI 추가 버튼)'}</span></div>`
         : `<div class="hint" style="margin-top:10px">방장이 게임을 시작하면 바로 들어가요</div>`);
     return;
@@ -8817,7 +8830,7 @@ function renderLobby() {
   const ok = t0 >= 1 && t1 >= 1 && t0 <= L.size && t1 <= L.size;
   const maps = MAP_LIST[L.size] || [], cur = L.map && maps.includes(L.map) ? L.map : 'random';
   const mapBtns = [`<button class="${cur === 'random' ? 'on' : ''}" data-map="random" ${host ? '' : 'disabled'}>랜덤</button>`].concat(maps.map(id => `<button class="${cur === id ? 'on' : ''}" data-map="${id}" ${host ? '' : 'disabled'}>${MAP_DEFS[id].name}</button>`)).join('');
-  box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div><div class="teams">${col(0)}${col(1)}</div>`
+  box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div>${ecoRow}<div class="teams">${col(0)}${col(1)}</div>`
     + (host ? `<div class="row" style="margin:12px 0 0"><button class="btn" id="mp-startgame">게임 시작</button><button class="btn sub" id="mp-fillbots">빈자리 모두 AI로 채우기</button><span class="hint">${ok ? '팀원이 적은 쪽도 그대로 시작할 수 있어요' : '혼자여도 시작할 수 있어요 · AI는 자동으로 들어오지 않아요 (원하면 AI 추가 버튼)'}</span></div>`
       : `<div class="hint" style="margin-top:10px">방장이 게임을 시작하면 바로 들어가요</div>`);
 }
@@ -8869,13 +8882,13 @@ function netNextRound() {
     const z = (team === 0) !== flip ? -SZ : SZ;
     ps.forEach((p, i) => { const x = (i - (ps.length - 1) / 2) * gap + rand(-0.5, 0.5); spawns[p.id] = [+x.toFixed(2), z, z < 0 ? Math.PI : 0]; });
   }
-  const m = { t: 'round', round, score: G.score, spawns, players: L.players, armor: L.armor ?? SETTINGS.armor, winTo: G.winTo, map, ffa: !!L.ffa, dm: !!L.dm };
+  const m = { t: 'round', round, score: G.score, spawns, players: L.players, armor: L.armor ?? SETTINGS.armor, winTo: G.winTo, map, ffa: !!L.ffa, dm: !!L.dm, econ: !!L.econ && !L.dm };
   NET.lastRound = m; netSend(m); applyRound(m);
 }
 function applyRound(m) {
   NET.active = true; G.mode = 'mp'; setMap(m.map || 'arena');
   for (const id of ['start', 'mp', 'end']) $(id).style.display = 'none';
-  SETTINGS.armor = m.armor; G.winTo = m.winTo; G.score = m.score.slice();
+  SETTINGS.armor = m.armor; G.winTo = m.winTo; G.score = m.score.slice(); ECON.on = !!m.econ && !m.dm; NET.lobby.econ = !!m.econ;
   NET.lobby.players = m.players; NET.lobby.ffa = !!m.ffa; NET.lobby.dm = !!m.dm;
   const meP = m.players.find(p => p.id === NET.id); G.myTeam = meP ? meP.team : 0; PLAYER.team = G.myTeam;
   // 나간 사람 정리, 새 사람 만들기
@@ -8973,6 +8986,7 @@ function netRecv(m) {
     case 'tolobby': if (!NET.host) netToLobby(); break;
     case 'left': { const r = REMOTES[m.id]; if (r) HUD.addFeed(`<span class="en">${esc(r.name)}</span> <i>나갔어요</i>`); removeRemote(m.id); break; }
     case 'bye': if (from === 'h') netLost(); else if (NET.host) playerLeft(from); break;
+    case 'pk+': case 'pk-': econNet(m); break;
     case 'lo': { const r = REMOTES[from]; if (r) { r.knifeSk = m.ks || null; r.iceLong = !!m.kl; r.setLoadout(m.list); r.equip(0, true); } break; }
     case 'sb': { for (const s of m.a) { s.t = 'st'; s.to = '*'; netRecv(s); } break; } // 중계 서버: 여러 캐릭터 상태를 한 번에
     case 'st': {
@@ -9027,6 +9041,7 @@ function netRecv(m) {
       const killer = actorById(m.killer) || r;
       r.deaths = (r.deaths || 0) + 1;
       if (killer !== r) { killer.kills = (killer.kills || 0) + 1; if (m.head) killer.heads = (killer.heads || 0) + 1; }
+      if (killer !== r) try { econKillReward(killer, r); } catch (e) {}
       if (killer === PLAYER) HUD.hitMarker(true, m.head);
       for (const id of m.as || []) { const a = actorById(id); if (a && a !== killer) giveAssist(a, r); }
       GAME.onKill(killer, r, { weapon: m.weapon, head: m.head, dist: m.dist, net: true, sk: m.sk });
@@ -9182,6 +9197,7 @@ function setupMP() {
       broadcastLobby();
     }
     if (t.dataset.map) { L.map = t.dataset.map; broadcastLobby(); }
+    if (t.dataset.econ !== undefined) { L.econ = t.dataset.econ === '1'; broadcastLobby(); }
     if (t.dataset.armor !== undefined) { L.armor = +t.dataset.armor; SETTINGS.armor = L.armor; try { saveSettings && saveSettings(); } catch (e) {} broadcastLobby(); }
     if (t.dataset.swap) { const p = L.players.find(x => x.id === t.dataset.swap); if (p) { p.team = 1 - p.team; autoSize(); broadcastLobby(); } }
     if (t.dataset.addbot !== undefined) addBot(+t.dataset.addbot);
@@ -15296,6 +15312,387 @@ SKIN_EXT.graffiti = { mats: graffitiMats, wrap: graffitiWrapGun, knife: buildBru
   swing: (actor, kind, side, KP, sk) => sk2Swing(actor, kind, side, KP, sk, 'ghost', skPal(sk).cols), bg: 'radial-gradient(ellipse at center,#6a4a7a 0%,#0a060e 75%)' };
 // 스킨 상점에 쓸 총 이름이 없으면 총 데이터에서 채워요
 for (const k in SKIN_DEFS) for (const gid of SKIN_DEFS[k].guns) if (!SKIN_GUN_NAME[gid] && WEAPONS[gid]) SKIN_GUN_NAME[gid] = WEAPONS[gid].name;
+
+// ================= 경제 모드 (발로란트·카스처럼 돈으로 총 사기) =================
+// 라운드 시작 전(준비 시간)에 ~ 키로 상점을 열어 총·헬멧·조끼·투척물·구급상자를 사요.
+// 이기면 +3000, 지면 +1900 (연패하면 2400 → 2900), 처치하면 +200. 최대 9000.
+// 살아남으면 장비를 그대로 다음 라운드로 가져가고, 죽으면 가진 총을 바닥에 떨어뜨려요 (상대가 주울 수 있어요).
+// H: 들고 있는 총 버리기 · F: 바닥의 총 줍기 (칸이 비어 있으면 지나가기만 해도 자동으로 주워요)
+const ECON = { on: false, sel: 0 };
+const ECON_START = 800, ECON_WIN = 3000, ECON_LOSS = [1900, 2400, 2900], ECON_KILL = 200, ECON_MAX = 9000;
+const ECON_CRATE = new Set(['groza', 'aug', 'mk14', 'm249', 'mg3', 'p90', 'awm', 'lynx']); // 배그 보급 상자 총: 비싸요
+const ECON_PRICE = {
+  p92: 0, p1911: 300, p18c: 400, skorpion: 500, r1895: 500, r45: 600, deagle: 700, sawed: 800,
+  uzi: 1100, ump: 1200, bizon: 1200, mp5k: 1300, js9: 1300, tommy: 1300, vector: 1500, p90: 2500,
+  s1897: 1100, s686: 1200, s12k: 1600, o12: 1700, dbs: 2000,
+  m16: 2500, famas: 2600, qbz: 2700, g36c: 2700, scar: 2800, akm: 2900, mk47: 2900, m416: 3000, ace32: 3000, beryl: 3100, aug: 3800, groza: 4000,
+  vss: 2500, mini14: 2600, qbu: 2600, sks: 2900, mk12: 3000, slr: 3300, dragunov: 3400, mk14: 4500,
+  win94: 1800, kar98k: 3800, mosin: 3800, m24: 4000, awm: 5200, lynx: 5800,
+  dp28: 3200, m249: 4200, mg3: 4500, crossbow: 2400,
+};
+const ECON_ARMOR = { helmet: [0, 400, 800, 1400], vest: [0, 400, 900, 1500] };
+const ECON_NADE = { frag: 300, smoke: 200, flash: 250 }, ECON_MED = 400, ECON_MED_MAX = 2;
+const ECON_CATS = [['HG', '권총'], ['SMG', '기관단총'], ['SG', '산탄총'], ['AR', '돌격소총'], ['DMR', '지정사수'], ['SR', '저격소총'], ['LMG', '경기관총'], ['XB', '석궁'], ['GEAR', '장비']];
+const econPrice = (id) => ECON_PRICE[id] ?? 2000;
+function econOn() { return ECON.on && (G.mode === 'arena' || (G.mode === 'mp' && !isDM())); }
+const econFmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+// ---------- 돈·장비 상태 (내 캐릭터와 내 컴퓨터가 움직이는 AI만 가져요) ----------
+function econLocalActors() {
+  const a = [PLAYER];
+  if (G.mode === 'mp') { if (NET.host) for (const id in NET.bots) a.push(NET.bots[id]); }
+  else a.push(BOT);
+  return a;
+}
+function econPrefAtt(id) { const s = LOADOUT.slots.find(x => x.id === id); return s ? fullAttachments(id, s) : fullAttachments(id); }
+function econEntry(a, id) { return { id, att: a === PLAYER ? econPrefAtt(id) : fullAttachments(id), sk: a === PLAYER && typeof skinFor === 'function' ? skinFor(id) : null }; }
+function econDefaultGear(a) { return { list: [econEntry(a, 'p92')], helmet: { lv: 0, dur: 0 }, vest: { lv: 0, dur: 0 }, nades: { frag: 0, smoke: 0, flash: 0 }, meds: 0 }; }
+function econSnapshot(a) {
+  return { list: a.weapons.map(w => ({ id: w.id, att: w.att, sk: w.sk })), helmet: { ...a.helmet }, vest: { ...a.vest }, nades: { ...a.throwables }, meds: a.meds };
+}
+// 라운드 시작 (총 나눠 주기 전): 살아남은 사람은 장비 그대로, 죽은 사람은 기본 권총만
+function econBeforeRound() {
+  for (const a of econLocalActors()) {
+    if (!a) continue;
+    if (G.round <= 1 || !a.econ) a.econ = { money: ECON_START, streak: 0, gear: null, bought: [] };
+    a.econ.gear = (G.round <= 1 || a.dead || !a.weapons.length) ? null : econSnapshot(a);
+    a.econ.bought = [];
+  }
+}
+// 총 나눠 주고 자리 잡은 뒤: 경제 모드면 가진 장비로 바꿔요
+function econAfterRoundSetup() {
+  econCloseShop(true);
+  if (!econOn()) return;
+  for (const a of econLocalActors()) {
+    if (!a || !a.econ) continue;
+    const g = a.econ.gear || econDefaultGear(a);
+    a.setLoadout(econSort(g.list));
+    a.helmet = { ...g.helmet }; a.vest = { ...g.vest }; a.soldier.setArmor(a.helmet.lv, a.vest.lv);
+    a.throwables = { frag: 0, smoke: 0, flash: 0, ...g.nades }; a.meds = g.meds || 0;
+    a.equip(0, true);
+    if (a !== PLAYER) econBotBuy(a);
+  }
+  G.preT = G.round === 1 ? 15 : 12;
+  HUD.message(`라운드 ${G.round}`, `~ 키로 상점 열기 · 내 돈 ${econFmt(PLAYER.econ.money)} · ${G.winTo}점 먼저 따면 승리`, 3.5);
+}
+function econSort(list) { return list.filter(e => !WEAPONS[e.id].side).slice(0, 2).concat(list.filter(e => WEAPONS[e.id].side).slice(0, 1)); }
+
+// ---------- 라운드 보상 ----------
+function econPay(a, win) {
+  if (!a || !a.econ) return;
+  const E = a.econ; let n;
+  if (win) { n = ECON_WIN; E.streak = 0; } else { n = ECON_LOSS[Math.min(E.streak, ECON_LOSS.length - 1)]; E.streak++; }
+  E.money = Math.min(ECON_MAX, E.money + n);
+  if (a === PLAYER) setTimeout(() => { try { HUD.toast(`${win ? '승리' : '패배'} 보상 +${econFmt(n)} → ${econFmt(E.money)}`); } catch (e) {} }, 1500);
+}
+function econRoundEnd(winnerTeam) { // mp: 이긴 팀 번호 (-1 무승부)
+  if (!econOn()) return;
+  for (const a of econLocalActors()) { const t = a === PLAYER ? G.myTeam : a.team; econPay(a, winnerTeam >= 0 && t === winnerTeam); }
+}
+function econRoundEndArena(res) { // 봇전: 1 = 내가 이김, -1 = 봇이 이김, 0 = 무승부
+  if (!econOn()) return;
+  econPay(PLAYER, res > 0); econPay(BOT, res < 0);
+}
+function econKillReward(from, victim) {
+  if (!econOn() || G.state !== 'live') return;
+  if (from && from !== victim && from.econ && !(victim.team !== undefined && from.team === victim.team)) {
+    from.econ.money = Math.min(ECON_MAX, from.econ.money + ECON_KILL);
+    if (from === PLAYER) HUD.toast(`처치 보상 +${econFmt(ECON_KILL)}`);
+  }
+}
+function econOnDeath(victim, from) {
+  if (!econOn() || G.state !== 'live') return;
+  econKillReward(from, victim);
+  // 내 캐릭터나 내가 움직이는 AI가 죽으면 가진 총을 바닥에 떨어뜨려요 (기본 P92는 빼고)
+  if (victim === PLAYER || (victim.isBot && (G.mode !== 'mp' || NET.host))) {
+    const ws = victim.weapons.filter(w => !(w.id === 'p92' && !w.sk));
+    ws.forEach((w, i) => econDrop(victim, w, (i - (ws.length - 1) / 2) * 0.7));
+    try { victim.soldier.setGun(null); } catch (e) {}
+  }
+}
+
+// ---------- 바닥에 떨어진 총 ----------
+const PICKUPS = []; let PICK_N = 0;
+function econMakeWeapon(e) {
+  const stats = weaponStats(e.id, e.att); AU.prep(e.id, WEAPONS[e.id].cat);
+  const model = buildGunModel(e.id, e.att), sk = skinFits(e.sk, e.id) ? e.sk : null; if (sk) applySkin(model, sk);
+  const W = WEAPONS[e.id];
+  return { id: e.id, att: e.att, sk, stats, mag: e.mag ?? stats.mag, reserve: e.res ?? stats.mag * 6, model: model.group, info: model, fireMode: W.modes.includes('A') ? 'A' : W.modes.includes('B') ? 'B' : W.modes[0] };
+}
+function pickupSpawn(u, e, x, y, z, ry, noAutoFor) {
+  if (PICKUPS.some(p => p.u === u)) return;
+  const model = buildGunModel(e.id, e.att); if (e.sk && skinFits(e.sk, e.id)) try { applySkin(model, e.sk); } catch (err) {}
+  const g = model.group; g.rotation.set(0, ry, Math.PI / 2); g.position.set(x, y + 0.05, z);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(g);
+  PICKUPS.push({ u, e, mesh: g, pos: new V3(x, y, z), mine: !!noAutoFor }); // mine: 내가 버린 총은 멀리 갔다 올 때까지 자동으로 안 주워요
+}
+function pickupRemove(u) {
+  const i = PICKUPS.findIndex(p => p.u === u); if (i < 0) return;
+  const p = PICKUPS[i]; scene.remove(p.mesh); PICKUPS.splice(i, 1);
+}
+function econClearPickups() { for (const p of PICKUPS) scene.remove(p.mesh); PICKUPS.length = 0; }
+// 총 하나를 내 발밑에 떨어뜨려요 (다른 사람 화면에도)
+function econDrop(a, w, side = 0, noAuto = 0) {
+  const u = (G.mode === 'mp' ? NET.id : 'l') + '_' + (++PICK_N), e = { id: w.id, att: w.att, sk: w.sk || null, mag: w.mag, res: w.reserve };
+  const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
+  const x = a.pos.x - fx * 0.6 + fz * side, z = a.pos.z - fz * 0.6 - fx * side, y = a.pos.y, ry = a.yaw + rand(-0.4, 0.4);
+  pickupSpawn(u, e, x, y, z, ry, noAuto);
+  if (G.mode === 'mp' && NET.active) netSend({ t: 'pk+', u, e, p: [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)], ry: +ry.toFixed(2) });
+}
+function econNet(m) {
+  if (m.t === 'pk+') pickupSpawn(m.u, m.e, m.p[0], m.p[1], m.p[2], m.ry || 0);
+  else if (m.t === 'pk-') pickupRemove(m.u);
+}
+// 총을 내 무기 칸에 넣어요. 칸이 차 있으면 바꿀 칸의 총을 떨어뜨려요
+function econGive(a, e, replaceIdx) {
+  const W = WEAPONS[e.id], nw = econMakeWeapon(e), ws = a.weapons;
+  let dropped = null;
+  if (W.side) {
+    const si = ws.findIndex(w => WEAPONS[w.id].side);
+    if (si >= 0) dropped = ws.splice(si, 1)[0];
+    ws.push(nw);
+  } else {
+    const prims = ws.filter(w => !WEAPONS[w.id].side).length;
+    if (prims < 2) ws.splice(prims, 0, nw);
+    else { const ri = clamp(replaceIdx ?? 0, 0, 1); dropped = ws[ri]; ws[ri] = nw; }
+  }
+  a._given = nw; a.equip(ws.indexOf(nw), true);
+  if (a === PLAYER) buildViewmodel();
+  return dropped;
+}
+function econPrimCount(a) { return a.weapons.filter(w => !WEAPONS[w.id].side).length; }
+function econHasSide(a) { return a.weapons.some(w => WEAPONS[w.id].side); }
+// 들고 있는 총을 버려요 (H)
+function econDropCurrent(p) {
+  if (!econOn()) { HUD.toast('총 버리기는 경제 모드에서만 돼요'); return; }
+  if (p.dead || p.pin || p.mode !== 'gun' || !p.w) return;
+  if (G.state !== 'pre' && G.state !== 'live' && G.state !== 'post') return;
+  if (p.weapons.length <= 1) { HUD.toast('마지막 총은 버릴 수 없어요'); return; }
+  const w = p.w, i = p.cur;
+  p.weapons.splice(i, 1);
+  econDrop(p, w, 0, 1500);
+  p.equip(Math.min(i, p.weapons.length - 1), true); buildViewmodel();
+  AU.click(0.15, 900); HUD.toast(`${w.stats.def.name} 버림`);
+}
+function econCanAuto(p, pk) { const W = WEAPONS[pk.e.id]; return W.side ? !econHasSide(p) : econPrimCount(p) < 2; }
+function econPickup(p, pk) {
+  pickupRemove(pk.u);
+  if (G.mode === 'mp' && NET.active) netSend({ t: 'pk-', u: pk.u });
+  const repl = p.mode === 'gun' && p.w && !WEAPONS[p.w.id].side ? p.cur : 0;
+  const old = econGive(p, { ...pk.e }, repl);
+  if (old) { if (!(old.id === 'p92' && !old.sk)) econDrop(p, old, 0, 1500); }
+  AU.click(0.2, 1400); HUD.toast(`${WEAPONS[pk.e.id].name} 주움`);
+}
+function econNearest(p) {
+  let best = null, bd = 1.7;
+  for (const pk of PICKUPS) { const dx = pk.pos.x - p.pos.x, dz = pk.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d < bd && Math.abs(pk.pos.y - p.pos.y) < 1.6) { bd = d; best = pk; } }
+  return best;
+}
+// 07_player 의 키 처리에서 불러요
+function econInput(p, P) {
+  if (P.KeyH) econDropCurrent(p);
+  if (!PICKUPS.length || p.dead || !econOn()) return;
+  for (const q of PICKUPS) if (q.mine && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 2.2) q.mine = false;
+  const pk = econNearest(p); if (!pk) return;
+  if (P.KeyF || (econCanAuto(p, pk) && !pk.mine)) econPickup(p, pk);
+}
+// 번호키 → 무기 칸 (1·2번 주무기, 3번 권총)
+function econSlotIndex(p, k) {
+  if (!econOn()) return k;
+  const ws = p.weapons;
+  if (k === 2) { const i = ws.findIndex(w => WEAPONS[w.id].side); return i; }
+  let n = -1; for (let i = 0; i < ws.length; i++) if (!WEAPONS[ws[i].id].side && ++n === k) return i;
+  return -1;
+}
+
+// ---------- 화면: 돈·줍기 안내 ----------
+let ECON_EL = null;
+function econHudEls() {
+  if (ECON_EL) return ECON_EL;
+  const st = document.createElement('style');
+  st.textContent = `#econ-money{position:fixed;left:14px;top:58px;font:800 20px/1 system-ui,sans-serif;color:#7dff8a;text-shadow:0 1px 3px #000;pointer-events:none;display:none;z-index:6}
+#econ-pick{position:fixed;left:50%;bottom:26%;transform:translateX(-50%);font:700 15px system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:6px 14px;border-radius:6px;pointer-events:none;display:none;z-index:6}
+#econ-pick kbd{background:#ffd24a;color:#111;padding:1px 7px;border-radius:3px;margin-right:6px}
+#econ{position:fixed;inset:0;background:rgba(8,10,12,.82);display:none;z-index:40;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#eee}
+#econ .ep{width:min(1100px,96vw);max-height:92vh;overflow:auto;background:#181c20;border:1px solid #333a42;border-radius:8px;padding:18px 22px}
+#econ .et{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#econ .et h2{font-size:24px;margin:0}#econ .em{font-size:30px;font-weight:900;color:#7dff8a}
+#econ .ec{display:flex;gap:4px;flex-wrap:wrap;margin:12px 0 10px}
+#econ button{font-family:inherit;cursor:pointer}
+#econ .ec button{background:transparent;border:none;border-bottom:2px solid transparent;color:#aab;padding:6px 10px;font-size:14px;font-weight:700}
+#econ .ec button.on{color:#ffd24a;border-color:#ffd24a}
+#econ .eb{display:grid;grid-template-columns:1.5fr 1fr;gap:18px}
+#econ .eg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;align-content:start}
+#econ .it{position:relative;background:#22272c;border:1px solid #343a41;color:#eee;padding:9px 10px;border-radius:5px;text-align:left}
+#econ .it b{display:block;font-size:15px}#econ .it small{color:#9aa4ad;font-size:11px}
+#econ .it .pr{display:block;margin-top:4px;font-weight:800;color:#7dff8a;font-size:14px}
+#econ .it.no .pr{color:#ff6a6a}#econ .it.no{opacity:.55}
+#econ .it:hover{border-color:#ffd24a}
+#econ .it .cr{position:absolute;right:6px;top:6px;font-size:10px;background:#c0392b;color:#fff;padding:1px 5px;border-radius:3px}
+#econ .it.own{border-color:#4a7dff}
+#econ .gr h4{margin:0 0 8px;font-size:13px;color:#ffd24a}
+#econ .gs{display:flex;justify-content:space-between;align-items:center;background:#22272c;border:1px solid #343a41;border-radius:5px;padding:7px 10px;margin-bottom:5px;font-size:14px}
+#econ .gs.sel{border-color:#ffd24a}#econ .gs small{color:#9aa4ad}
+#econ .gs .rf{background:#3a2a2a;border:1px solid #6a3a3a;color:#ffb0b0;font-size:11px;padding:2px 7px;border-radius:3px}
+#econ .ef{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px;color:#9aa4ad}
+#econ .ef .btn{background:#ffd24a;color:#111;border:none;font-weight:800;padding:9px 22px;border-radius:5px;font-size:15px}`;
+  document.head.appendChild(st);
+  const m = document.createElement('div'); m.id = 'econ-money'; document.body.appendChild(m);
+  const k = document.createElement('div'); k.id = 'econ-pick'; document.body.appendChild(k);
+  const s = document.createElement('div'); s.id = 'econ'; s.innerHTML = '<div class="ep"></div>'; document.body.appendChild(s);
+  s.addEventListener('click', econShopClick);
+  ECON_EL = { m, k, s, last: '', lastK: '' };
+  return ECON_EL;
+}
+function econTick(dt) {
+  const E = econHudEls(), on = econOn() && isPlaying() && PLAYER.econ;
+  const txt = on ? econFmt(PLAYER.econ.money) : '';
+  if (txt !== E.last) { E.last = txt; E.m.textContent = txt; E.m.style.display = txt ? 'block' : 'none'; }
+  let kt = '';
+  if (on && !PLAYER.dead && PICKUPS.length) { const pk = econNearest(PLAYER); if (pk) kt = `<kbd>F</kbd>${WEAPONS[pk.e.id].name} 줍기`; }
+  if (kt !== E.lastK) { E.lastK = kt; E.k.innerHTML = kt; E.k.style.display = kt ? 'block' : 'none'; }
+  if (ECON.open && G.state === 'pre') { const c = E.s.querySelector('#econ-cd'); if (c) c.textContent = `시작까지 ${Math.max(0, Math.ceil(G.preT))}초`; }
+}
+
+// ---------- 상점 ----------
+function econOpenShop() {
+  const E = econHudEls();
+  if (ECON.open) { econCloseShop(); return; }
+  if (G.state !== 'pre') { HUD.toast('라운드 시작 전(준비 시간)에만 살 수 있어요'); return; }
+  if (PLAYER.dead) return;
+  ECON.open = true; G.menuOpen = true; ECON.cat = ECON.cat || 'AR';
+  E.s.style.display = 'flex';
+  if (document.pointerLockElement) document.exitPointerLock();
+  econRender();
+}
+function econCloseShop(force) {
+  if (!ECON.open) return;
+  ECON.open = false; G.menuOpen = false; econHudEls().s.style.display = 'none';
+  if (!force && (G.state === 'pre' || G.state === 'live')) lockPointer();
+}
+function econRender() {
+  const p = PLAYER, E = p.econ, el = econHudEls().s.firstChild, money = E.money;
+  const cats = ECON_CATS.map(([c, n]) => `<button class="${ECON.cat === c ? 'on' : ''}" data-ecat="${c}">${n}</button>`).join('');
+  let items = '';
+  if (ECON.cat === 'GEAR') {
+    const it = (key, name, sub, price, own) => `<button class="it ${price > money ? 'no' : ''} ${own ? 'own' : ''}" data-buy="${key}"><b>${name}</b><small>${sub}</small><span class="pr">${econFmt(price)}</span></button>`;
+    for (const lv of [1, 2, 3]) items += it('helmet:' + lv, `헬멧 ${lv}레벨`, `머리 피해 -${Math.round(ARMOR.helmet.red[lv] * 100)}% · 내구도 ${ARMOR.helmet.dur[lv]}`, ECON_ARMOR.helmet[lv], p.helmet.lv === lv);
+    for (const lv of [1, 2, 3]) items += it('vest:' + lv, `조끼 ${lv}레벨`, `몸 피해 -${Math.round(ARMOR.vest.red[lv] * 100)}% · 내구도 ${ARMOR.vest.dur[lv]}`, ECON_ARMOR.vest[lv], p.vest.lv === lv);
+    for (const t of ['frag', 'smoke', 'flash']) items += it('nade:' + t, THROWABLES[t].name, `${p.throwables[t] || 0}/${THROWABLES[t].count}개`, ECON_NADE[t]);
+    items += it('med', '구급상자', `${p.meds || 0}/${ECON_MED_MAX}개 · 4번`, ECON_MED);
+  } else {
+    const list = Object.values(WEAPONS).filter(w => (w.side ? 'HG' : w.cat) === ECON.cat && ECON_PRICE[w.id] !== undefined).sort((a, b) => econPrice(a.id) - econPrice(b.id));
+    for (const w of list) {
+      const pr = econPrice(w.id), own = p.weapons.some(x => x.id === w.id);
+      items += `<button class="it ${pr > money ? 'no' : ''} ${own ? 'own' : ''}" data-buy="gun:${w.id}">${ECON_CRATE.has(w.id) ? '<span class="cr">보급</span>' : ''}<b>${w.name}</b><small>${w.dmg}${w.pellets > 1 ? '×' + w.pellets : ''} 피해 · ${w.mag}발</small><span class="pr">${pr ? econFmt(pr) : '무료'}</span></button>`;
+    }
+  }
+  const bought = (kind, ref) => E.bought.find(b => b.kind === kind && b.ref === ref);
+  const rf = (b) => b ? `<button class="rf" data-refund="${E.bought.indexOf(b)}">되팔기 +${econFmt(b.price)}</button>` : '';
+  let gear = '<h4>내 장비 (주무기 칸을 누르면 새로 산 총이 그 칸에 들어가요)</h4>';
+  const prims = p.weapons.filter(w => !WEAPONS[w.id].side), side = p.weapons.find(w => WEAPONS[w.id].side);
+  for (let i = 0; i < 2; i++) { const w = prims[i]; gear += `<div class="gs ${ECON.sel === i ? 'sel' : ''}" data-esel="${i}"><span><small>${i + 1}번</small> ${w ? w.stats.def.name : '<small>비어 있음</small>'}</span>${w ? rf(bought('gun', w)) : ''}</div>`; }
+  gear += `<div class="gs"><span><small>3번</small> ${side ? side.stats.def.name : '<small>비어 있음</small>'}</span>${side ? rf(bought('gun', side)) : ''}</div>`;
+  const arm = (k, n) => { const a = p[k]; return `<div class="gs"><span><small>${n}</small> ${a.lv ? `${a.lv}레벨 <small>${Math.round(a.dur / ARMOR[k].dur[a.lv] * 100)}%</small>` : '<small>없음</small>'}</span>${rf(bought(k, k))}</div>`; };
+  gear += arm('helmet', '헬멧') + arm('vest', '조끼');
+  gear += `<div class="gs"><span><small>투척</small> 수류탄 ${p.throwables.frag || 0} · 연막 ${p.throwables.smoke || 0} · 섬광 ${p.throwables.flash || 0}</span></div>`;
+  gear += `<div class="gs"><span><small>회복</small> 구급상자 ${p.meds || 0}</span></div>`;
+  const others = E.bought.filter(b => b.kind === 'nade' || b.kind === 'med');
+  if (others.length) gear += `<div style="margin-top:6px">${others.map(b => `<button class="rf gs" style="width:100%;justify-content:space-between" data-refund="${E.bought.indexOf(b)}"><span>${b.kind === 'med' ? '구급상자' : THROWABLES[b.ref].name}</span><span>되팔기 +${econFmt(b.price)}</span></button>`).join('')}</div>`;
+  el.innerHTML = `<div class="et"><h2>상점 <small style="font-size:13px;color:#9aa4ad;font-weight:500" id="econ-cd">시작까지 ${Math.max(0, Math.ceil(G.preT))}초</small></h2><div class="em">${econFmt(money)}</div></div>
+<div class="ec">${cats}</div><div class="eb"><div class="eg">${items}</div><div class="gr">${gear}</div></div>
+<div class="ef"><span>이기면 +${econFmt(ECON_WIN)} · 지면 +${econFmt(ECON_LOSS[0])}~${econFmt(ECON_LOSS[2])} · 처치 +${econFmt(ECON_KILL)} · 살아남으면 장비를 가져가요 · <kbd style="background:#2c3238;padding:1px 6px;border-radius:3px">~</kbd>/Esc 닫기</span><button class="btn" data-eclose="1">확인</button></div>`;
+}
+function econShopClick(e) {
+  const t = e.target.closest('button, .gs'); if (!t) return;
+  const d = t.dataset;
+  if (d.eclose) { econCloseShop(); return; }
+  if (d.ecat) ECON.cat = d.ecat;
+  else if (d.esel !== undefined) ECON.sel = +d.esel;
+  else if (d.refund !== undefined) econRefund(PLAYER, +d.refund);
+  else if (d.buy) { if (!econBuy(PLAYER, d.buy)) { AU.click(0.1, 300); econRender(); return; } AU.click(0.15, 2200); }
+  else return;
+  AU.click(0.08, 1800);
+  econRender();
+}
+// 사기: key = gun:id | helmet:lv | vest:lv | nade:type | med
+function econBuy(a, key, sel) {
+  if (G.state !== 'pre' || !a.econ) return false;
+  const E = a.econ, [kind, v] = key.split(':');
+  if (kind === 'gun') {
+    const id = v, pr = econPrice(id); if (pr > E.money || !WEAPONS[id]) { if (a === PLAYER) HUD.toast('돈이 모자라요'); return false; }
+    const old = econGive(a, econEntry(a, id), sel ?? ECON.sel);
+    E.money -= pr;
+    const ob = old && E.bought.find(b => b.kind === 'gun' && b.ref === old);
+    if (ob) { E.money += ob.price; E.bought.splice(E.bought.indexOf(ob), 1); } // 이번에 산 총을 바꿨으면 그 돈은 돌려줘요
+    else if (old && !(old.id === 'p92' && !old.sk)) econDrop(a, old, 0.5);
+    E.bought.push({ kind: 'gun', ref: a._given, price: pr });
+    return true;
+  }
+  if (kind === 'helmet' || kind === 'vest') {
+    const lv = +v, pr = ECON_ARMOR[kind][lv];
+    if (a[kind].lv === lv && a[kind].dur >= ARMOR[kind].dur[lv]) return false;
+    if (pr > E.money) { if (a === PLAYER) HUD.toast('돈이 모자라요'); return false; }
+    const prev = E.bought.find(b => b.kind === kind);
+    if (prev) { E.money += prev.price; a[kind] = { ...prev.prev }; E.bought.splice(E.bought.indexOf(prev), 1); }
+    E.bought.push({ kind, ref: kind, price: pr, prev: { ...a[kind] } });
+    E.money -= pr; a[kind] = { lv, dur: ARMOR[kind].dur[lv] }; a.soldier.setArmor(a.helmet.lv, a.vest.lv);
+    return true;
+  }
+  if (kind === 'nade') {
+    const pr = ECON_NADE[v]; if ((a.throwables[v] || 0) >= THROWABLES[v].count) { if (a === PLAYER) HUD.toast('더 못 들어요'); return false; }
+    if (pr > E.money) { if (a === PLAYER) HUD.toast('돈이 모자라요'); return false; }
+    E.money -= pr; a.throwables[v] = (a.throwables[v] || 0) + 1; E.bought.push({ kind: 'nade', ref: v, price: pr }); return true;
+  }
+  if (kind === 'med') {
+    if ((a.meds || 0) >= ECON_MED_MAX) { if (a === PLAYER) HUD.toast('더 못 들어요'); return false; }
+    if (ECON_MED > E.money) { if (a === PLAYER) HUD.toast('돈이 모자라요'); return false; }
+    E.money -= ECON_MED; a.meds = (a.meds || 0) + 1; E.bought.push({ kind: 'med', ref: 'med', price: ECON_MED }); return true;
+  }
+  return false;
+}
+function econRefund(a, i) {
+  const E = a.econ, b = E.bought[i]; if (!b || G.state !== 'pre') return;
+  E.bought.splice(i, 1); E.money += b.price;
+  if (b.kind === 'gun') {
+    const wi = a.weapons.indexOf(b.ref);
+    if (wi >= 0) { a.weapons.splice(wi, 1); if (!econHasSide(a)) a.weapons.push(econMakeWeapon(econEntry(a, 'p92'))); a.equip(0, true); if (a === PLAYER) buildViewmodel(); }
+  } else if (b.kind === 'helmet' || b.kind === 'vest') { a[b.kind] = { ...b.prev }; a.soldier.setArmor(a.helmet.lv, a.vest.lv); }
+  else if (b.kind === 'nade') a.throwables[b.ref] = Math.max(0, (a.throwables[b.ref] || 0) - 1);
+  else if (b.kind === 'med') a.meds = Math.max(0, a.meds - 1);
+}
+// ---------- AI 장보기 ----------
+function econBotBuy(b) {
+  const E = b.econ; if (!E) return;
+  const pool = ['m416', 'akm', 'scar', 'beryl', 'ace32', 'm16', 'g36c', 'qbz', 'ump', 'vector', 'mp5k', 'mini14', 'sks', 'kar98k', 'm24', 's12k'];
+  if (econPrimCount(b) === 0) {
+    // 돈이 넉넉하면 좋은 총 + 갑옷, 모자라면 아끼기 (권총 + 갑옷)
+    const keep = E.money >= 4500 ? 1300 : 800;
+    let can = pool.filter(id => econPrice(id) <= E.money - keep);
+    if (E.money >= 6500 && Math.random() < 0.3) can = can.concat(['awm', 'groza', 'mk14']).filter(id => econPrice(id) <= E.money - 1300);
+    if (can.length && (E.money >= 2900 || Math.random() < 0.35)) { const best = can.sort((x, y) => econPrice(y) - econPrice(x)).slice(0, 4); econBuy(b, 'gun:' + pick(best), 0); }
+  }
+  const top = econPrimCount(b) === 0 ? 1 : E.money >= 5500 ? 3 : E.money >= 2200 ? 2 : 1; // 총을 못 샀으면(아끼는 판) 1레벨만
+  for (const lv of [3, 2, 1]) if (lv <= top && b.vest.lv < lv && ECON_ARMOR.vest[lv] <= E.money - 200) { econBuy(b, 'vest:' + lv); break; }
+  for (const lv of [3, 2, 1]) if (lv <= top && b.helmet.lv < lv && ECON_ARMOR.helmet[lv] <= E.money - 200) { econBuy(b, 'helmet:' + lv); break; }
+  if (E.money >= 600 && econPrimCount(b) > 0) econBuy(b, 'nade:frag');
+  if (E.money >= 1200 && econPrimCount(b) > 0) econBuy(b, 'nade:smoke');
+  b.equip(0, true);
+}
+// ---------- 경제 모드 저격총: 비싼 만큼 세게 (몸 한 방도 나와요) ----------
+function econSniperBody(id, base, victim) {
+  const lv = victim.vest.lv, red = lv > 0 ? ARMOR.vest.red[lv] : 0;
+  if (id === 'lynx' && lv <= 2) return MAX_HP; // 링스: 2레벨 조끼까지 몸 한 방
+  return base * 1.95 * (1 - red);
+}
+
+// ---------- 설정: 봇전 경제 모드 켜기/끄기 ----------
+(function econSettingUI() {
+  const sel = document.getElementById('set-econ'); if (!sel) return;
+  sel.value = SETTINGS.econ ? '1' : '0';
+  sel.addEventListener('change', () => { SETTINGS.econ = sel.value === '1'; try { saveSettings(); } catch (e) {} });
+})();
 
 // ================= 시작 =================
 applyQuality();
