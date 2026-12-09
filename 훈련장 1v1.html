@@ -1060,7 +1060,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 172; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 173; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2390,6 +2390,11 @@ const AU = (() => {
       if (this._spr) { const g = this._spr; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.08); this._spr = null; }
       if (!on) return; const bus = ctx.createGain(); bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(0.9 * vol, t + 0.05); bus.connect(master); _thBus.push(bus); longNoise(bus, t, 2.2, 'highpass', 5000, 0.7, 0.18, 0.03); this._spr = bus; },
     graffitiPop(pos) { if (!ctx) return; const out = chain({ ...spatial(pos), vol: 1 }), t = ctx.currentTime; for (let i = 0; i < 5; i++) { noise(out, t + i * 0.07, 0.08, 'bandpass', 900 + i * 200, 1.5, 0.3, 0.001); tone(out, t + i * 0.07, 0.1, 500 + i * 100, 200, 0.1, 'triangle'); } },
+    slimeSizzle() { if (!ctx) return; const t = ctx.currentTime, bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus); longNoise(bus, t, 3.2, 'highpass', 3500, 0.7, 0.07, 0.3); longNoise(bus, t, 3.2, 'lowpass', 500, 0.7, 0.08, 0.3); }, // 치이익 + 부글부글
+    ninjaWhirl() { if (!ctx) return; const t = ctx.currentTime, bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); _thBus.push(bus); // 휘이잉 소용돌이: 바람 소리가 빙빙 (위아래로 출렁)
+      const w = longNoise(bus, t, 2.9, 'bandpass', 1500, 3, 0.4, 0.4); if (w) { for (let i = 0; i < 12; i++) w.frequency.setValueAtTime(i % 2 ? 2600 : 1100, t + 0.3 + i * 0.2); }
+      for (let i = 0; i < 18; i++) { const d = 0.2 + i * 0.13; const n = longNoise(bus, t + d, 0.16, 'bandpass', 5000, 4, 0.12, 0.01); if (n) { n.frequency.setValueAtTime(7000, t + d); n.frequency.exponentialRampToValueAtTime(2500, t + d + 0.14); } } },
+    ninjaThunk() { if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime; for (let i = 0; i < 10; i++) { const d = i * 0.012 + Math.random() * 0.01; tone(out, t + d, 0.05, 900 + Math.random() * 600, 300, 0.12, 'triangle'); noise(out, t + d, 0.03, 'bandpass', 2500, 2, 0.25, 0.001); } tone(out, t, 0.3, 120, 50, 0.5); }, // 타다다닥 푹!
     preStatus() { return Object.keys(_pre).map(k => k + ':' + _pre[k].length).join(','); },
     thunderStop() { // 다음 라운드가 시작되면 남은 천둥소리를 부드럽게 꺼요
       if (!ctx) return; const t = ctx.currentTime;
@@ -14860,47 +14865,64 @@ function buildSlimeDagger(sk) {
   g.userData.slime = true; return g;
 }
 // ---------- 마무리 모션: 거대 슬라임이 꿀꺽 ----------
-function slimeBlob(sk) {
-  const P = skPal(sk), g = new THREE.Group(), env = kitEnvMap('#e0ffe0', '#ffffff', '#102010');
-  const m = new THREE.MeshStandardMaterial({ color: P.goo, roughness: 0.06, transparent: true, opacity: 0.82, emissive: P.goo, emissiveIntensity: 0.3, envMap: env, envMapIntensity: 1.2 });
-  const geo = new THREE.SphereGeometry(1.8, 40, 28, 0, Math.PI * 2, 0, Math.PI * 0.62); // 바닥이 평평한 물방울
-  geo.translate(0, -0.55, 0); const body = new THREE.Mesh(geo, m); body.position.y = 0.55; g.add(body);
-  const base = geo.attributes.position.array.slice(); body.userData.base = base;
-  const white = sk2Std(0xffffff, { roughness: 0.2 }), black = sk2Std(0x080808, { roughness: 0.1 });
-  const eyes = []; for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 0.5, 1.75, 1.15); g.add(e); const w = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), white); e.add(w); const pu = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), black); pu.position.z = 0.24; e.add(pu); eyes.push(e); }
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 16, Math.PI), black); mouth.position.set(0, 1.25, 1.5); mouth.rotation.z = Math.PI; g.add(mouth);
-  g.userData = { body, eyes, mouth, mat: m }; return g;
+function finCloneVictim(F, victim) { // 쓰러진 상대를 복제해서 마무리 모션 안에서 움직여요 (진짜 몸은 끝날 때 다시 보여요)
+  if (!(victim && victim.soldier && victim.soldier.root)) return null; const R = F.root, vr = victim.soldier.root; vr.updateMatrixWorld(true); F.vic = vr;
+  const b = vr.clone(true); b.matrixAutoUpdate = true; vr.matrixWorld.decompose(b.position, b.quaternion, b.scale); R.updateMatrixWorld(true); R.worldToLocal(b.position);
+  b.quaternion.premultiply(R.getWorldQuaternion(new THREE.Quaternion()).invert()); R.add(b); vr.visible = false; b.visible = true;
+  const mats = []; b.traverse(o => { if (o.isMesh && o.material) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); for (const m of [].concat(o.material)) mats.push({ m, c: m.color ? m.color.clone() : null }); } });
+  b.userData.mats = mats; b.userData.p0 = b.position.clone();
+  F.onClear = () => { F.vic.visible = true; if (b.parent) b.parent.remove(b); for (const x of mats) x.m.dispose(); }; return b;
 }
+// ---------- 마무리 모션: 독 웅덩이에 녹아 가라앉기 ----------
 function slimeFinisher(pos, sk, victim) {
-  const F = kitFin('slime', pos, sk, { bT: 0 }), P = F.pal, R = F.root, cam = CAM.cam || camera;
+  const F = kitFin('slime', pos, sk, { bT: 0, sT: 0, bubs: [] }), P = F.pal, R = F.root, cam = CAM.cam || camera;
   R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
-  F.blob = slimeBlob(sk); F.blob.position.y = 16; R.add(F.blob);
-  F.puddle = new THREE.Mesh(new THREE.CircleGeometry(2.2, 40), new THREE.MeshStandardMaterial({ color: P.goo, roughness: 0.05, transparent: true, opacity: 0, emissive: P.goo, emissiveIntensity: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); F.puddle.rotation.x = -Math.PI / 2; F.puddle.position.y = 0.03; R.add(F.puddle);
-  if (victim && victim.soldier && victim.soldier.root) { F.vic = victim.soldier.root; F.onClear = () => { F.vic.visible = true; }; }
-  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
+  const env = kitEnvMap('#e0ffe0', '#ffffff', '#102010');
+  // 웅덩이: 가장자리가 울퉁불퉁한 원판 + 위에 거품이 이는 셰이더
+  const shp = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, r = 2.6 * (1 + 0.12 * Math.sin(a * 5) + 0.07 * Math.sin(a * 11 + 1)); if (i) shp.lineTo(Math.cos(a) * r, Math.sin(a) * r); else shp.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  F.pm = sk2Flow(new THREE.MeshStandardMaterial({ color: P.goo, roughness: 0.05, metalness: 0, transparent: true, opacity: 0, emissive: P.goo, emissiveIntensity: 0.35, envMap: env, envMapIntensity: 1.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 'slmP', { uA: P.gooE },
+    `{ float r = length(vG.xy); float w = sin(r * 7.0 - uT * 4.0) * 0.5 + 0.5; diffuseColor.rgb *= 0.75 + 0.35 * w; }`,
+    `{ float r = length(vG.xy); float w = pow(sin(r * 7.0 - uT * 4.0) * 0.5 + 0.5, 6.0); totalEmissiveRadiance += uA * w * 0.5; }`);
+  { const pg = new THREE.ShapeGeometry(shp, 2); iceGpos(pg, 1); F.pud = new THREE.Mesh(pg, F.pm); } F.pud.rotation.x = -Math.PI / 2; F.pud.position.y = 0.035; F.pud.scale.setScalar(0.01); R.add(F.pud);
+  // 거품 방울 (부풀었다 톡)
+  F.bm = new THREE.MeshStandardMaterial({ color: P.goo, roughness: 0.05, transparent: true, opacity: 0.8, emissive: P.goo, emissiveIntensity: 0.5, envMap: env, envMapIntensity: 1.2 });
+  F.bg = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  F.body = finCloneVictim(F, victim);
+  // 마지막에 떠오르는 해골 거품
+  const sk0 = new THREE.Group(), bone = sk2Std(0xeef5d8, { roughness: 0.5 }), hole = sk2Std(0x0a1a05, { roughness: 1 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 16), bone); head.scale.set(1, 0.95, 1.05); sk0.add(head);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.3), bone); jaw.position.set(0, -0.36, 0.14); sk0.add(jaw);
+  for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), hole); e.position.set(sx * 0.16, 0.02, 0.36); e.scale.z = 0.5; sk0.add(e); }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 3), hole); nose.position.set(0, -0.14, 0.41); nose.rotation.x = Math.PI; sk0.add(nose);
+  const bubS = new THREE.Mesh(new THREE.SphereGeometry(0.75, 24, 18), new THREE.MeshStandardMaterial({ color: P.goo, roughness: 0.02, transparent: true, opacity: 0.35, emissive: P.goo, emissiveIntensity: 0.4, envMap: env, envMapIntensity: 1.5, depthWrite: false })); sk0.add(bubS);
+  sk0.userData.bub = bubS; sk0.visible = false; sk0.position.y = -0.6; R.add(sk0); F.skull = sk0;
+  F.steam = sk2Fall(R, 36, { w: 1.3, h: 3.5, tex: kitDot(), size: 0.2, colors: ['#' + new THREE.Color(P.goo).getHexString(), '#d8ffc8'], fall: -1.2, swayAmt: 0.4, sway: 1.5, add: true });
+  F.light = finLight(P.light, 0, 14, 1.5); F.light.position.set(pos.x, pos.y + 1.5, pos.z);
   try { AU.slimeStart(pos); } catch (e) {}
 }
 function slimeTick(F, dt) {
-  const t = F.t, R = F.root, end = sk2End(t), U = F.blob.userData, LAND = 0.65, BURP = 3.0, MELT = 3.9;
-  const fu = clamp(t / LAND, 0, 1); F.blob.position.y = (1 - fu * fu) * 16;
-  if (!F.splat && t >= LAND) { F.splat = true; G.shake = Math.max(G.shake || 0, 0.3); if (F.vic) F.vic.visible = false; try { AU.slimeSplat(F.pos); } catch (e) {}
-    F.bursts.push(kitBurst(R, 80, { pos: new V3(0, 0.4, 0), speed: 6, colors: ['#' + new THREE.Color(F.pal.goo).getHexString(), '#ffffff'], tex: kitDot(), size: 0.45, life: 1.0, grav: 9, up: 0.6, floor: 0.05 })); }
-  // 출렁출렁: 착지 때 납작 → 튕기고, 삼킨 뒤 꿀렁꿀렁, 트림 때 부풀었다가 → 녹아내려요
-  const sq = t < LAND ? 1 : Math.exp(-(t - LAND) * 3) * Math.cos((t - LAND) * 14) * 0.35;
-  let sy = 1 - sq, sxz = 1 + sq * 0.6;
-  if (t > BURP - 0.4 && t < BURP + 0.3) { const b = Math.sin(clamp((t - BURP + 0.4) / 0.7, 0, 1) * Math.PI); sy += b * 0.25; sxz += b * 0.2; }
-  const mu = smooth01(clamp((t - MELT) / 0.9, 0, 1)); sy *= 1 - mu * 0.97; sxz *= 1 + mu * 0.3;
-  F.blob.scale.set(sxz, Math.max(0.02, sy), sxz);
-  const pa = U.body.geometry.attributes.position, base = U.body.userData.base; // 표면이 꿀렁꿀렁
-  for (let i = 0; i < pa.count; i++) { const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2], w = 1 + 0.045 * Math.sin(t * 5 + x * 2.5 + y * 3) * Math.cos(t * 4 + z * 2.2); pa.setXYZ(i, x * w, y, z * w); } pa.needsUpdate = true;
-  for (const e of U.eyes) { e.scale.setScalar(t > LAND + 0.3 && Math.sin(t * 2.3) > 0.97 ? 0.15 : 1); e.children[1].position.x = Math.sin(t * 1.5) * 0.08; } // 눈 깜빡
-  U.mouth.scale.setScalar(t > BURP - 0.1 && t < BURP + 0.35 ? 1.8 : t > LAND + 0.2 && t < LAND + 0.8 ? 1.3 : 1);
-  if (!F.gulp && t > LAND + 0.4) { F.gulp = true; try { AU.slimeGulp(); } catch (e) {} }
-  if (!F.burp && t > BURP) { F.burp = true; try { AU.slimeBurp(F.pos); } catch (e) {} F.bursts.push(kitBurst(R, 30, { pos: new V3(0, 2.4, 1.6), speed: 2, colors: ['#ffffff', '#' + new THREE.Color(F.pal.goo).getHexString()], tex: kitDot(), size: 0.5, life: 1.2, grav: -1.5, drag: 1, up: 1.5 })); }
-  if (t > LAND && (F.bT -= dt) <= 0) { F.bT = 0.12; F.bursts.push(kitBurst(R, 3, { pos: new V3(rand(-1, 1), rand(0.3, 1.8), rand(-1, 1)), speed: 0.4, colors: ['#ffffff'], tex: kitDot(), size: 0.22, life: 0.9, grav: -1.5, add: true })); }
-  F.puddle.material.opacity = t > LAND ? 0.75 * end : 0; F.puddle.scale.setScalar(t > LAND ? 0.6 + Math.min(1, (t - LAND) * 2) * 0.4 + mu * 0.4 : 0.6);
-  F.blob.visible = end > 0.02 && mu < 0.99; U.mat.opacity = 0.82 * (1 - mu * 0.5);
-  F.light.intensity = (t > LAND ? 1.8 : 0.6) * end;
+  const t = F.t, R = F.root, end = sk2End(t), SINK0 = 0.9, SINK1 = 3.3, POP = 4.15, goo = new THREE.Color(F.pal.goo);
+  // 1) 발밑에 웅덩이가 번져요
+  const sp = smooth01(clamp(t / 0.9, 0, 1)); F.pud.scale.setScalar(0.01 + sp * (1 + 0.03 * Math.sin(t * 3))); F.pm.opacity = 0.85 * Math.min(1, t * 3) * end;
+  if (!F.hiss && t > 0.5) { F.hiss = true; try { AU.slimeSizzle(); } catch (e) {} }
+  // 2) 녹아서 천천히 가라앉아요: 몸이 초록으로 물들고 → 아래로
+  if (F.body) { const B = F.body, k = smooth01(clamp((t - SINK0) / (SINK1 - SINK0), 0, 1)), tint = clamp((t - 0.4) / 1.6, 0, 1);
+    for (const x of B.userData.mats) if (x.c) { x.m.color.copy(x.c).lerp(goo, tint * 0.85); if (x.m.emissive) { x.m.emissive.copy(goo); x.m.emissiveIntensity = tint * 0.35; } }
+    B.position.copy(B.userData.p0); B.position.y -= k * 2.4; B.position.x += Math.sin(t * 9) * 0.02 * (k > 0 && k < 1 ? 1 : 0);
+    B.scale.set(1 + k * 0.25, 1 - k * 0.35, 1 + k * 0.25); B.visible = k < 0.999;
+    if (!F.gulp && k > 0.92) { F.gulp = true; try { AU.slimeGulp(); } catch (e) {} F.bursts.push(kitBurst(R, 40, { pos: new V3(0, 0.15, 0), speed: 2.5, colors: ['#' + goo.getHexString(), '#ffffff'], tex: kitDot(), size: 0.35, life: 0.8, grav: 8, up: 1.4, floor: 0.05 })); } }
+  // 3) 부글부글 거품
+  if (t < 5.4 && (F.bT -= dt) <= 0) { F.bT = t < SINK1 ? 0.07 : 0.14; const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 2.1 * sp;
+    const m = new THREE.Mesh(F.bg, F.bm); m.position.set(Math.cos(a) * r, 0.03, Math.sin(a) * r); m.scale.setScalar(0.001); R.add(m); F.bubs.push({ m, t: 0, d: rand(0.4, 0.9), s: rand(0.1, 0.28) * (r < 0.8 ? 1.5 : 1) }); }
+  F.bubs = F.bubs.filter(b => { b.t += dt; const u = b.t / b.d; b.m.scale.setScalar(b.s * Math.sin(Math.min(1, u) * Math.PI * 0.5));
+    if (u >= 1) { R.remove(b.m); if (Math.random() < 0.35) try { AU.slimeBubble(); } catch (e) {} F.bursts.push(kitBurst(R, 5, { pos: b.m.position.clone().setY(b.s * 0.5), speed: 1.2, colors: ['#' + goo.getHexString()], tex: kitDot(), size: 0.18, life: 0.5, grav: 6, up: 1 })); return false; } return true; });
+  // 4) 해골 거품이 둥실 떠올랐다가 → 톡!
+  const S = F.skull; if (t > SINK1 + 0.1 && !F.popped) { S.visible = true; const u = clamp((t - SINK1 - 0.1) / 0.7, 0, 1); S.position.y = -0.6 + smooth01(u) * 1.6 + Math.sin(t * 3) * 0.05; S.rotation.y = Math.sin(t * 1.7) * 0.3; S.userData.bub.scale.setScalar(1 + Math.max(0, t - POP + 0.3) * 0.6); }
+  if (!F.popped && t > POP) { F.popped = true; S.userData.bub.visible = false; try { AU.slimeSplat(F.pos); } catch (e) {} G.shake = Math.max(G.shake || 0, 0.12);
+    F.bursts.push(kitBurst(R, 60, { pos: S.position.clone(), speed: 4, colors: ['#' + goo.getHexString(), '#ffffff'], tex: kitDot(), size: 0.3, life: 1.0, grav: 7, up: 0.5, floor: 0.05 })); }
+  if (F.popped) { const u = t - POP; S.position.y = Math.max(-0.6, 1.0 - u * u * 3.5); S.rotation.z = Math.sin(u * 8) * 0.2 * Math.max(0, 1 - u); S.visible = S.position.y > -0.55 && end > 0.02; }
+  F.steam.tick(dt, smooth01(clamp((t - 0.6) / 0.6, 0, 1)) * end * 0.6, t);
+  F.light.intensity = (0.4 + sp * 1.4) * end;
   kitFinBursts(F, dt);
 }
 // ---------- 자세히 보기: 방울이 떨어지고 거품 ----------
@@ -14964,49 +14986,53 @@ function buildKunai(sk) { // 쿠나이: 마름모 칼날 + 빨간 끈 손잡이 
   kitMesh(g, new THREE.TorusGeometry(0.013, 0.0025, 8, 18), M.accent, 0, 0, 0.074, 2).rotation.y = Math.PI / 2;
   g.userData.kunai = true; return g;
 }
-// ---------- 마무리 모션: 연막 + 닌자 넷이 X자로 베기 ----------
-function ninjaFigure(sk) {
-  const P = skPal(sk), g = new THREE.Group(), blk = sk2Std(0x101012, { roughness: 0.9 }), red = sk2Std(P.cord, { roughness: 0.7 }), skin = sk2Std(0xe8c0a0);
-  const M = (geo, m, x, y, z, par = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; par.add(o); return o; };
-  M(new THREE.CylinderGeometry(0.22, 0.28, 0.75, 10), blk, 0, 1.15, 0); M(new THREE.SphereGeometry(0.2, 12, 10), blk, 0, 1.72, 0);
-  M(new THREE.BoxGeometry(0.3, 0.06, 0.05), skin, 0, 1.75, 0.17); M(new THREE.TorusGeometry(0.205, 0.035, 6, 16), red, 0, 1.82, 0).rotation.x = Math.PI / 2;
-  const tail = M(new THREE.BoxGeometry(0.06, 0.04, 0.45), red, 0, 1.82, -0.35); tail.rotation.x = 0.3; g.userData.tail = tail;
-  for (const s of [-1, 1]) { M(new THREE.CylinderGeometry(0.07, 0.08, 0.75, 8), blk, s * 0.12, 0.4, 0); }
-  const arm = new THREE.Group(); arm.position.set(0.25, 1.42, 0); g.add(arm); M(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), blk, 0, -0.27, 0, arm);
-  const blade = M(new THREE.BoxGeometry(0.03, 0.9, 0.08), new THREE.MeshStandardMaterial({ color: 0xd8dce4, metalness: 1, roughness: 0.2 }), 0, -0.95, 0.1, arm); void blade;
-  M(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 8), blk, -0.25, 1.15, 0).rotation.z = -0.3;
-  g.userData.arm = arm; return g;
+// ---------- 마무리 모션: 수리검 폭풍 ----------
+function ninjaShurikenGeo() { // 날 넷 달린 납작한 표창 (가운데 구멍)
+  const sh = new THREE.Shape(), N = 4, R1 = 0.36, R0 = 0.09; for (let i = 0; i <= N * 2; i++) { const a = i / (N * 2) * Math.PI * 2, r = i % 2 ? R0 : R1; const x = Math.cos(a) * r, y = Math.sin(a) * r; if (i) sh.lineTo(x, y); else sh.moveTo(x, y); }
+  const h = new THREE.Path(); h.absarc(0, 0, 0.045, 0, Math.PI * 2, true); sh.holes.push(h);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.03, bevelSegments: 1 }); g.translate(0, 0, -0.01); return g;
 }
 function ninjaFinisher(pos, sk, victim) {
-  const F = kitFin('ninja', pos, sk, { ninjas: [], slashes: [] }), P = F.pal, R = F.root, cam = CAM.cam || camera;
+  const F = kitFin('ninja', pos, sk, { trail: 0 }), P = F.pal, R = F.root, cam = CAM.cam || camera;
   R.rotation.y = Math.atan2(cam.position.x - pos.x, cam.position.z - pos.z);
-  // 닌자 넷: 쓰러진 자리 둘레 (대각선 네 방향) → 차례로 반대편으로 휙 지나가며 베기
-  const starts = [[-2.6, -2.6], [2.6, 2.6], [2.6, -2.6], [-2.6, 2.6]];
-  starts.forEach(([x, z], i) => { const n = ninjaFigure(sk); n.position.set(x, 0, z); n.lookAt(R.localToWorld(new V3(0, 0, 0)).clone().setY(pos.y)); n.visible = false; R.add(n); F.ninjas.push({ n, x, z, t0: 0.55 + i * 0.32 }); });
-  const xm = new THREE.MeshBasicMaterial({ color: P.cord, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, fog: false });
-  F.x = new THREE.Group(); R.add(F.x); for (const a of [Math.PI / 4, -Math.PI / 4]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.28), xm); b.rotation.set(-Math.PI / 2, 0, a); b.position.y = 0.04; F.x.add(b); } F.xm = xm;
+  F.body = finCloneVictim(F, victim);
+  F.c = new V3(0, 0.9, 0); if (F.body) { const bb = new THREE.Box3().setFromObject(F.body), c = bb.getCenter(new V3()); R.worldToLocal(c); F.c.set(c.x, Math.max(0.35, Math.min(1.1, c.y)), c.z); F.ch = Math.max(0.3, Math.min(1.6, bb.max.y - bb.min.y)); } else F.ch = 1.2;
+  const N = 40, mat = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 1, roughness: 0.25, envMap: kitEnvMap('#ffffff', '#c0c4cc', '#202028'), envMapIntensity: 1.2 });
+  F.im = new THREE.InstancedMesh(ninjaShurikenGeo(), mat, N); F.im.castShadow = true; F.im.frustumCulled = false; R.add(F.im); F.sm = mat;
+  F.sh = []; for (let i = 0; i < N; i++) { const a0 = Math.random() * 6.283, el = rand(-0.2, 0.7);
+    F.sh.push({ from: new V3(Math.cos(a0) * 16 * Math.cos(el), 1 + Math.sin(el) * 10, Math.sin(a0) * 16 * Math.cos(el)), t0: 0.15 + (i / N) * 0.9 + rand(0, 0.12), a: a0 + rand(-0.4, 0.4), r: rand(1.3, 2.1), h: rand(-0.6, 1.6), sp: rand(4.5, 7) * (i % 2 ? 1 : 1),
+      hit: new V3(rand(-0.28, 0.28), rand(-0.45, 0.45) * F.ch, rand(-0.28, 0.28)), spin: rand(0, 6.283), tilt: rand(-0.5, 0.5) }); }
+  F.dm = new THREE.Object3D();
+  // 소용돌이 바람 고리 (반투명 띠)
+  F.wm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  F.wind = []; for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1.7 - i * 0.15, 0.025, 6, 60, Math.PI * 1.3), F.wm); r.rotation.x = Math.PI / 2; r.position.copy(F.c); r.position.y = 0.3 + i * 0.7; R.add(r); F.wind.push(r); }
   F.leaves = sk2Fall(R, 90, { w: 4, h: 6, tex: kitTex('leaf2', 32, 32, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.ellipse(16, 16, 14, 7, 0.6, 0, 6.283); x.fill(); }), size: 0.25, colors: ['#c83a2a', '#e86a3a', '#5a8a3a', '#d8a83a'], fall: 0.9, swayAmt: 1.2, sway: 2 });
-  if (victim && victim.soldier && victim.soldier.root) { F.vic = victim.soldier.root; F.onClear = () => { F.vic.visible = true; }; }
   F.light = finLight(P.light, 0, 12, 1.5); F.light.position.set(pos.x, pos.y + 2, pos.z);
-  try { AU.ninjaSmoke(pos); } catch (e) {}
-  F.bursts.push(kitBurst(R, 90, { pos: new V3(0, 0.8, 0), speed: 4, colors: ['#5a5a60', '#7a7a80', '#3a3a40'], tex: kitDot(), size: 2.2, life: 1.8, grav: -0.3, drag: 1.8, up: 0.3 }));
+  try { AU.ninjaWhirl(); } catch (e) {}
 }
 function ninjaTick(F, dt) {
-  const t = F.t, R = F.root, end = sk2End(t);
-  for (const N of F.ninjas) { const u = (t - N.t0) / 0.38;
-    if (u < -0.15) { N.n.visible = false; continue; }
-    if (!N.pop) { N.pop = true; N.n.visible = true; F.bursts.push(kitBurst(R, 25, { pos: new V3(N.x, 1, N.z), speed: 2, colors: ['#5a5a60', '#7a7a80'], tex: kitDot(), size: 1.4, life: 0.8, grav: -0.3, drag: 2 })); try { AU.ninjaPoof(); } catch (e) {} }
-    const k = clamp(u, 0, 1); N.n.position.set(lerp(N.x, -N.x, k), 0, lerp(N.z, -N.z, k)); N.n.userData.arm.rotation.x = k > 0.3 && k < 0.7 ? -1.6 + (k - 0.3) * 6 : k <= 0.3 ? -1.6 : 0.8;
-    N.n.userData.tail.rotation.y = Math.sin(t * 20) * 0.4; N.n.rotation.z = Math.sin(k * Math.PI) * 0.15;
-    if (!N.cut && k > 0.45) { N.cut = true; try { AU.ninjaSlash(); } catch (e) {} if (F.vic) F.vic.visible = false; // 베는 순간 하얀 빛줄기
-      const a = Math.atan2(-N.z * 2, -N.x * 2), sm = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      sm.position.set(0, 1.0, 0); sm.rotation.set(0, -a, 0.3 * (N.x > 0 ? 1 : -1)); R.add(sm); F.slashes.push({ m: sm, t: 0 }); G.shake = Math.max(G.shake || 0, 0.15); }
-    if (u > 1.05 && !N.gone) { N.gone = true; N.n.visible = false; F.bursts.push(kitBurst(R, 25, { pos: new V3(-N.x, 1, -N.z), speed: 2, colors: ['#5a5a60', '#7a7a80'], tex: kitDot(), size: 1.4, life: 0.8, grav: -0.3, drag: 2 })); } }
-  F.slashes = F.slashes.filter(S => { S.t += dt; S.m.material.opacity = Math.max(0, 1 - S.t / 0.35); S.m.scale.x = 1 + S.t * 2; if (S.t > 0.35) { R.remove(S.m); S.m.geometry.dispose(); S.m.material.dispose(); return false; } return true; });
-  F.xm.opacity = (t > 2.0 ? smooth01(clamp((t - 2.0) / 0.2, 0, 1)) * 0.85 : 0) * end; F.x.scale.setScalar(t > 2.0 ? 1 + Math.max(0, 0.2 - (t - 2.0)) * 2 : 1);
-  if (!F.fin2 && t > 2.0) { F.fin2 = true; try { AU.ninjaFinal(); } catch (e) {} }
-  F.leaves.tick(dt, smooth01(clamp((t - 2.0) / 0.4, 0, 1)) * end, t);
-  F.light.intensity = (t > 2 ? 1.5 : 0.5) * end;
+  const t = F.t, R = F.root, end = sk2End(t), STRIKE = 2.75, POOF = 4.2, d = F.dm, c = F.c;
+  // 수리검: 사방에서 날아와 → 몸 둘레를 휘휘 돌며 올라가다가 → 한꺼번에 푹!
+  F.sh.forEach((S, i) => {
+    const orbA = S.a + (Math.min(t, STRIKE) - S.t0) * S.sp, orb = new V3(c.x + Math.cos(orbA) * S.r, c.y + S.h + Math.sin(Math.min(t, STRIKE) * 2 + i) * 0.15, c.z + Math.sin(orbA) * S.r);
+    if (t < S.t0) { d.position.set(0, -50, 0); d.scale.setScalar(0.001); }
+    else if (t < STRIKE) { const k = smooth01(clamp((t - S.t0) / 0.45, 0, 1)); d.position.copy(S.from).lerp(orb, k); d.scale.setScalar(1); d.rotation.set(Math.PI / 2 + S.tilt, 0, t * 22 + S.spin); }
+    else { const k = clamp((t - STRIKE - (i % 8) * 0.012) / 0.12, 0, 1), tgt = new V3(c.x + Math.cos(orbA) * 0.24, c.y + S.hit.y, c.z + Math.sin(orbA) * 0.24); d.position.copy(orb).lerp(tgt, k * k);
+      if (k < 1) d.rotation.set(Math.PI / 2 + S.tilt, 0, t * 22 + S.spin); else { d.lookAt(c.x, d.position.y, c.z); d.rotateY(Math.PI / 2); d.rotateZ(S.spin); }
+      if (t > POOF) d.scale.setScalar(0.001); }
+    d.updateMatrix(); F.im.setMatrixAt(i, d.matrix); });
+  F.im.instanceMatrix.needsUpdate = true;
+  // 바람 고리
+  F.wm.opacity = (t > 0.6 && t < STRIKE ? 0.35 * smooth01(clamp((t - 0.6) / 0.4, 0, 1)) : 0) * end; F.wind.forEach((w, i) => { w.rotation.z = -t * (6 + i * 2); });
+  if (t > 0.6 && t < STRIKE && (F.trail -= dt) <= 0) { F.trail = 0.05; const a = Math.random() * 6.283; F.bursts.push(kitBurst(R, 4, { pos: new V3(c.x + Math.cos(a) * 1.8, rand(0.2, 2.4), c.z + Math.sin(a) * 1.8), speed: 0.6, colors: ['#ffffff', '#d0d4dc'], tex: kitDot(), size: 0.12, life: 0.4, grav: 0, add: true })); }
+  if (!F.thunk && t > STRIKE + 0.08) { F.thunk = true; try { AU.ninjaThunk(); } catch (e) {} G.shake = Math.max(G.shake || 0, 0.25);
+    F.bursts.push(kitBurst(R, 40, { pos: c.clone(), speed: 4, colors: ['#ffffff', '#ffe8a0'], tex: kitStar ? kitStar() : kitDot(), size: 0.25, life: 0.5, grav: 0, add: true })); }
+  if (F.body && t > STRIKE + 0.1 && t < POOF) F.body.position.x = F.body.userData.p0.x + Math.sin(t * 50) * 0.03 * Math.max(0, 1 - (t - STRIKE) * 2);
+  // 펑! 연기 속에 사라지고 → 단풍잎
+  if (!F.poof && t > POOF) { F.poof = true; if (F.body) F.body.visible = false; try { AU.ninjaSmoke(F.pos); AU.ninjaFinal(); } catch (e) {}
+    F.bursts.push(kitBurst(R, 70, { pos: c.clone(), speed: 3.5, colors: ['#5a5a60', '#7a7a80', '#3a3a40'], tex: kitDot(), size: 1.8, life: 1.4, grav: -0.3, drag: 1.8, up: 0.3 })); }
+  F.leaves.tick(dt, smooth01(clamp((t - POOF) / 0.4, 0, 1)) * end, t);
+  F.light.intensity = (t > STRIKE && t < STRIKE + 0.3 ? 3 : 0.8) * end;
   kitFinBursts(F, dt);
 }
 // ---------- 자세히 보기: 연기 속에 사라졌다 나타나요 ----------
