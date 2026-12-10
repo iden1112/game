@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 190; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 191; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1638,6 +1638,24 @@ const AU = (() => {
         noise(out, T0 + 0.03, p.tail, 'lowpass', 520, 0.5, (0.18 + Math.min(0.35, s.dist / 200)) * V, 0.02); n++;
       }
       addVoice(T0 + Math.max(p.len, p.bLen), n);
+    },
+    knifeSurf(kind, pos, stab) { // 칼로 벽·물건을 쳤을 때 (재질마다 소리가 달라요)
+      if (!ctx) return; const s = spatial(pos || null); if (s.dist > 35) return; const out = chain(s), t = ctx.currentTime + 0.035, v = s.vol * (stab ? 1.1 : 0.9);
+      if (kind === 'metal') { // 쨍~ (금속이 울려요)
+        for (const [f, a, d] of [[1850, 0.16, 0.5], [2930, 0.11, 0.42], [4410, 0.07, 0.3], [6200, 0.04, 0.2]]) { const ff = f * rand(0.97, 1.03); tone(out, t, d, ff, ff * 0.995, v * a, 'sine'); }
+        noise(out, t, 0.05, 'highpass', 5000, 0.8, v * 0.5, 0.001); tone(out, t, 0.04, 900, 400, v * 0.25, 'square');
+      } else if (kind === 'wood') { // 퍽 (속이 빈 나무)
+        tone(out, t, 0.16, 300, 170, v * 0.6, 'triangle'); tone(out, t, 0.09, 620, 380, v * 0.25, 'sine');
+        noise(out, t, 0.1, 'bandpass', 1100, 1.6, v * 0.7, 0.001); noise(out, t + 0.01, 0.05, 'highpass', 3500, 0.7, v * 0.2, 0.001);
+      } else if (kind === 'sand' || kind === 'ground') { // 푸석 (흙·모래)
+        noise(out, t, 0.18, 'lowpass', 900, 0.8, v * 0.75, 0.003); noise(out, t + 0.02, 0.12, 'bandpass', 2400, 1, v * 0.2, 0.003); tone(out, t, 0.08, 120, 60, v * 0.3);
+      } else if (kind === 'barrier') { // 퉁 (플라스틱·물통 방벽)
+        tone(out, t, 0.2, 210, 150, v * 0.55, 'sine'); tone(out, t, 0.08, 520, 300, v * 0.2, 'triangle'); noise(out, t, 0.06, 'bandpass', 1600, 1.2, v * 0.35, 0.001);
+      } else { // 칙! (콘크리트·벽돌: 칼끝이 긁히며 부스러기)
+        noise(out, t, 0.07, 'bandpass', 3200, 1.5, v * 0.75, 0.001); noise(out, t + 0.015, 0.16, 'bandpass', 1500, 0.9, v * 0.35, 0.004);
+        tone(out, t, 0.05, 1400, 700, v * 0.2, 'square'); tone(out, t, 0.06, 180, 90, v * 0.3);
+        if (!stab) noise(out, t + 0.05, 0.12, 'highpass', 4200, 0.7, v * 0.18, 0.02); // 긁는 소리
+      }
     },
     punch(hit, pos) { // 단검: 쉭 + (맞으면) 푹
       if (!ctx) return; const s = spatial(pos || null); if (s.dist > 40) return; const out = chain(s), t = ctx.currentTime;
@@ -5891,6 +5909,7 @@ class Actor {
       if (h && h.s < bs) { bs = h.s; best = a; bp = h.part; }
     }
     if (best && raycastWorld(o, d, bs * 1.9)) best = null; // 벽 너머는 안 맞음
+    if (!best) knifeWallHit(this, stab, this.punchSide); // 벽·물건에 칼 자국 + 재질 소리
     if (this.isPlayer) { const ksk = knifeSkinOf(this), toy = ksk && skBase(ksk) === 'candy'; if (!toy || !best) AU.punch(!!best); if (ksk) { skinSwingSnd(ksk, null, true); knifeSwingFx(this, this.punchKind, this.punchSide); } if (toy && best) AU.candySqueak(1); } // 뿅망치는 맞히면 칼 소리 대신 뿅!
     this.firedN = (this.firedN || 0) + 1; // 공격하면 데스매치 무적이 끝나요
     if ((this.isPlayer || this.netBot) && NET.active) netSend({ t: 'punch', k: stab ? 1 : 0, sd: this.punchSide ? 1 : 0 }, '*', this.isPlayer ? NET.id : this.netId);
@@ -8242,6 +8261,7 @@ function enterRange() {
   lockPointer();
 }
 function clearCombat() {
+  try { kmarkClear(); } catch (e) {}
   if (typeof HUD !== 'undefined') { HUD.flashV = 0; HUD.hurtV = 0; }
   for (const b of BULLETS) { if (b.tracer) b.tracer.visible = false; if (b.arrow) b.arrow.visible = false; } BULLETS.length = 0;
   for (const a of STUCK) a.visible = false; STUCK.length = 0;
@@ -9068,7 +9088,7 @@ function netRecv(m) {
     }
     case 'chat': { const r = REMOTES[from] || actorById(from); if (m.s === 'team' && (!r || r.team !== G.myTeam)) break; chatShow(m.s, m.n || (r && r.name) || '?', m.x, r && r.team !== G.myTeam ? 'en' : 'tm'); break; }
     case 'mark': { const r = REMOTES[from]; if (r && r.team === G.myTeam && m.p) placePing(new V3().fromArray(m.p), r.name, !!m.e); break; }
-    case 'punch': { const r = REMOTES[from]; if (r) { r.protUntil = 0; r.punchKind = m.k ? 'stab' : 'slash'; r.punchDur = m.k ? 0.55 : 0.32; r.punchT = r.punchDur; r.punchSide = !!m.sd; AU.punch(false, r.pos); if (r.knifeSk) { skinSwingSnd(r.knifeSk, r.pos, false); knifeSwingFx(r, r.punchKind, r.punchSide); } } break; }
+    case 'punch': { const r = REMOTES[from]; if (r) { r.protUntil = 0; r.punchKind = m.k ? 'stab' : 'slash'; r.punchDur = m.k ? 0.55 : 0.32; r.punchT = r.punchDur; r.punchSide = !!m.sd; knifeWallHit(r, !!m.k, r.punchSide); AU.punch(false, r.pos); if (r.knifeSk) { skinSwingSnd(r.knifeSk, r.pos, false); knifeSwingFx(r, r.punchKind, r.punchSide); } } break; }
     case 'shot': {
       if (REMOTES[from]) REMOTES[from].protUntil = 0;
       const r = REMOTES[from]; if (!r || !r.weapons.length) break;
@@ -16479,6 +16499,62 @@ function heroFPKnife() {
   _curl(H, 'r', 1.15);
   _ik(H, 'l', H.bones.upperarm_l.getWorldPosition(new V3()).add(new V3(-0.15, -0.6, 0.1)), new V3(-1, 0, 0)); // 왼팔은 아래로 내려 둬요
 }
+
+// ===== 칼 자국 (발로란트처럼): 칼로 벽·물건을 치면 자국이 남고, 재질마다 다른 소리 + 부스러기. 몇 초 뒤에 서서히 사라져요 =====
+const KMARK = { list: [], idx: 0, max: 40, life: 8, fade: 1.5, tex: {} };
+function kmarkTex(kind, stab) { // 자국 그림: 휘두르기 = 길게 그어진 상처 / 찌르기 = 패인 구멍 + 금
+  const key = kind + (stab ? 's' : 'l'); if (KMARK.tex[key]) return KMARK.tex[key];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
+  const dark = kind === 'wood' ? '58,34,16' : kind === 'metal' ? '30,32,36' : kind === 'sand' || kind === 'ground' ? '60,48,32' : '40,38,36';
+  const lite = kind === 'wood' ? '235,200,150' : kind === 'metal' ? '235,240,248' : kind === 'sand' || kind === 'ground' ? '200,180,140' : '215,210,200';
+  if (stab) {
+    const g = x.createRadialGradient(128, 64, 0, 128, 64, 22); g.addColorStop(0, `rgba(${dark},1)`); g.addColorStop(0.6, `rgba(${dark},.75)`); g.addColorStop(1, `rgba(${dark},0)`); x.fillStyle = g; x.beginPath(); x.ellipse(128, 64, 26, 12, 0, 0, 7); x.fill();
+    x.strokeStyle = `rgba(${dark},.8)`; x.lineWidth = 2; for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28; let px = 128 + Math.cos(a) * 12, py = 64 + Math.sin(a) * 6; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 3; k++) { px += Math.cos(a + (Math.random() - 0.5)) * 12; py += Math.sin(a + (Math.random() - 0.5)) * 7; x.lineTo(px, py); } x.stroke(); }
+    x.fillStyle = `rgba(${lite},.7)`; x.fillRect(118, 58, 20, 3);
+  } else {
+    for (let i = 0; i < 3; i++) { // 세 줄 긁힘 (가운데가 제일 깊어요)
+      const y = 64 + (i - 1) * 9, w = i === 1 ? 7 : 3;
+      x.strokeStyle = `rgba(${dark},${i === 1 ? 0.95 : 0.6})`; x.lineWidth = w; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(28 + i * 10, y + 6); x.quadraticCurveTo(128, y - 4, 230 - i * 14, y + 3); x.stroke();
+      x.strokeStyle = `rgba(${lite},${i === 1 ? 0.75 : 0.4})`; x.lineWidth = Math.max(1, w * 0.35);
+      x.beginPath(); x.moveTo(32 + i * 10, y + 4); x.quadraticCurveTo(128, y - 6, 226 - i * 14, y + 1); x.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c); KMARK.tex[key] = t; return t;
+}
+const kmarkGeo = new THREE.PlaneGeometry(1, 1);
+function knifeWallHit(actor, stab, side) { // 칼이 사람 대신 벽에 닿았는지 보고 자국·소리·부스러기
+  try {
+    const o = new V3(), d = new V3();
+    if (actor.remote) { o.copy(actor.eyePos || actor.pos); if (!actor.eyePos) o.y += 1.6; d.set(0, 0, -1).applyAxisAngle(_v3.set(1, 0, 0), actor.pitch || 0).applyAxisAngle(_v3.set(0, 1, 0), actor.yaw || 0); } else actor.getAim(o, d);
+    if (d.lengthSq() < 0.5) return false;
+    const r = raycastWorld(o, d, 1.9); if (!r || !r.box) return false;
+    if (!actor.isPlayer) for (const a of ACTORS) { if (a === actor || a.dead) continue; const q = _v1.copy(a.pos).sub(actor.pos); q.y = 0; const L = q.length(); if (L < 2.4 && L > 0.01 && (q.x * d.x + q.z * d.z) / L > 0.75) return false; } // 사람을 친 거면 벽 자국 없음
+    const kind = r.box.kind === 'solid' || r.box.kind === 'stair' || !r.box.kind ? 'stone' : r.box.kind;
+    if (kind === 'gun' || kind === 'med' || kind === 'nade') return false;
+    const p = o.clone().addScaledVector(d, r.t), n = r.normal.clone();
+    setTimeout(() => { // 칼이 닿는 순간에 맞춰서
+      AU.knifeSurf && AU.knifeSurf(kind, actor.isPlayer ? null : p, stab);
+      let m = KMARK.list[KMARK.idx];
+      if (!m) { m = new THREE.Mesh(kmarkGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); scene.add(m); KMARK.list[KMARK.idx] = m; }
+      KMARK.idx = (KMARK.idx + 1) % KMARK.max;
+      m.material.map = kmarkTex(kind === 'barrier' ? 'stone' : kind, stab); m.material.needsUpdate = true; m.material.opacity = 0.95;
+      m.position.copy(p).addScaledVector(n, 0.006); m.lookAt(_v1.copy(m.position).add(n));
+      // 휘두른 방향대로 비스듬히 (좌우 번갈아), 바닥이면 보는 방향으로
+      const tilt = stab ? Math.random() * 6.28 : (side ? 1 : -1) * rand(0.35, 0.6);
+      m.rotateZ(Math.abs(n.y) > 0.7 ? -(actor.yaw || 0) + tilt : tilt);
+      const sz = stab ? 0.16 : 0.42; m.scale.set(sz, sz * 0.5, 1); m.visible = true; m.userData.t = 0;
+      impactFX(p, n, kind === 'stone' || kind === 'barrier' ? undefined : kind);
+      if (kind === 'metal') for (let i = 0; i < 6; i++) fx.emit(p, { vel: { x: n.x * 1.2 + rand(-1.2, 1.2), y: rand(0.3, 1.8), z: n.z * 1.2 + rand(-1.2, 1.2) }, gravity: 9, life: rand(0.1, 0.22), size: 0.006, color: 0xffe2a0, shape: 'square' });
+    }, stab ? 170 : 90);
+    return true;
+  } catch (e) { console.warn('[kmark]', e); return false; }
+}
+function kmarkTick(dt) {
+  for (const m of KMARK.list) { if (!m || !m.visible) continue; m.userData.t += dt; const left = KMARK.life - m.userData.t; if (left <= 0) m.visible = false; else if (left < KMARK.fade) m.material.opacity = 0.95 * left / KMARK.fade; }
+}
+function kmarkClear() { for (const m of KMARK.list) if (m) m.visible = false; }
+{ const _uf = updateFX; updateFX = function (dt) { _uf(dt); try { kmarkTick(dt); } catch (e) {} }; }
 
 // ================= 시작 =================
 applyQuality();
