@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 189; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 190; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2230,6 +2230,16 @@ const AU = (() => {
       this.xmasJingle(out, t + 0.03, v);
     },
     xmasKill(n) { if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime; [523, 659, 784, 1047, 1319].slice(0, Math.min(5, 2 + n)).forEach((f, i) => { tone(out, t + i * 0.07, 0.6, f, f, 0.07, 'sine'); tone(out, t + i * 0.07, 0.3, f * 2.01, f * 2, 0.02, 'sine'); }); this.xmasJingle(out, t, 0.9); },
+    xmasCarol() { // 자세히 보기: 징글벨 후렴 (오르골 + 썰매 방울) · 돌려주는 gain을 줄이면 멈춰요
+      if (!ctx) return null; const g = ctx.createGain(); g.gain.value = 1; g.connect(chain(spatial(null))); const t0 = ctx.currentTime + 0.05, q = 0.18;
+      const N = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 };
+      const mel = [['E', 1], ['E', 1], ['E', 2], ['E', 1], ['E', 1], ['E', 2], ['E', 1], ['G', 1], ['C', 1.5], ['D', 0.5], ['E', 4]];
+      let b = 0; for (const [n, d] of mel) { const t = t0 + b * q, f = N[n], L = Math.max(0.35, d * q * 1.6); tone(g, t, L, f, f, 0.09, 'sine'); tone(g, t, L * 0.6, f * 2, f * 2, 0.025, 'triangle'); tone(g, t, 0.12, f * 3, f * 3, 0.012, 'sine'); b += d; }
+      const bass = [[0, 130.81], [2, 196], [4, 130.81], [6, 196], [8, 130.81], [10, 174.61], [12, 130.81], [14, 196]];
+      for (const [bb, f] of bass) tone(g, t0 + bb * q, q * 1.8, f, f, 0.06, 'triangle');
+      for (let i = 0; i < 16; i++) this.xmasJingle(g, t0 + i * q, i % 2 ? 0.25 : 0.4);
+      return g;
+    },
     xmasBells() { if (!ctx) return; const out = chain(spatial(null)), t = ctx.currentTime; for (let i = 0; i < 4; i++) this.xmasJingle(out, t + i * 0.09, 0.7); },
     xmasPop(pos) { if (!ctx) return; const out = chain({ ...spatial(pos), vol: 1 }), t = ctx.currentTime; noise(out, t, 0.12, 'bandpass', 900, 1.2, 0.6, 0.001); tone(out, t, 0.15, 600, 180, 0.3, 'triangle'); for (let i = 0; i < 6; i++) noise(out, t + 0.05 + i * 0.04, 0.05, 'highpass', 5000, 0.8, 0.12, 0.002); },
     xmasSwing(pos, local) { if (!ctx) return; const s = spatial(local ? null : pos); if (s.dist > 50) return; const out = chain(s), t = ctx.currentTime, v = (local ? 0.8 : 0.5) * s.vol;
@@ -5589,16 +5599,20 @@ function applyBulletDamage(b, victim, part, hp, dir) {
   const head = part === 'head';
   if (head && victim.helmet.lv > 0) { dmg *= 1 - ARMOR.helmet.red[victim.helmet.lv]; victim.helmet.dur -= dmg; if (victim.helmet.dur <= 0) victim.breakArmor('helmet'); }
   if (part === 'torso' && victim.vest.lv > 0) { dmg *= 1 - ARMOR.vest.red[victim.vest.lv]; victim.vest.dur -= dmg * 0.8; if (victim.vest.dur <= 0) victim.breakArmor('vest'); }
+  function sniperTorso(id, lv) { // 저격총 몸샷: 2레벨 조끼까지 2방, 3레벨 3방 · AWM은 한 방 맞으면 딸피(5) · 링스는 2레벨까지 한 방
+    if (id === 'lynx') return lv <= 2 ? MAX_HP : MAX_HP / 2 + 1;
+    if (id === 'awm') return MAX_HP - 5;
+    return lv <= 2 ? MAX_HP / 2 + 1 : MAX_HP / 3 + 1;
+  }
   if (part !== 'head' && b.st.def.cat === 'SR') { // 저격총 몸샷: 조끼 없으면 2방, 조끼 있으면 레벨만큼 더 버텨요 (1·2레벨 3방, 3레벨 4방)
     if (econOn()) dmg = part === 'torso' ? econSniperBody(b.st.def.id, base, victim) : base * 1.95 * 0.7;
     else { dmg = MAX_HP / 2;
-    if (part === 'torso' && victim.vest.lv > 0 && b.st.def.id !== 'awm') dmg *= 1 - ARMOR.vest.red[victim.vest.lv] * 0.75;
-    if (part === 'torso' && b.st.def.id === 'awm') dmg = MAX_HP / 2 + 1;
+    if (part === 'torso') dmg = sniperTorso(b.st.def.id, victim.vest.lv);
     if (part === 'torso' && b.st.def.id === 'lynx') dmg = victim.vest.lv <= 2 ? MAX_HP : MAX_HP / 2 + 1; } // 링스: 2레벨 조끼까지 몸 한 방, 3레벨은 두 방 // AWM: 조끼 몇 레벨이든 몸 2방
   }
   if (part === 'leg' && b.st.def.cat !== 'XB') { // 다리는 언제나 몸통보다 덜 아파요 (조끼를 입어도): 같은 총알이 몸통에 맞았을 때의 85%를 넘지 않게
     const vr = victim.vest.lv > 0 ? ARMOR.vest.red[victim.vest.lv] : 0;
-    const torso = b.st.def.cat === 'SR' ? (econOn() ? econSniperBody(b.st.def.id, base, victim) : MAX_HP / 2 * (1 - vr * 0.75)) : base * (c.body || 1) * (1 - vr);
+    const torso = b.st.def.cat === 'SR' ? (econOn() ? econSniperBody(b.st.def.id, base, victim) : sniperTorso(b.st.def.id, victim.vest.lv)) : base * (c.body || 1) * (1 - vr);
     dmg = Math.min(dmg, torso * 0.85);
   }
   if (b.st.def.cat === 'XB') { // 석궁: 머리 한 방, 몸 두 방, 다리 세 방 (헬멧·조끼 상관없이)
@@ -6402,7 +6416,7 @@ function buildViewmodel() {
     g.add(VM.arms);
   } else {
     VM.lhand = null; VM.lfore = null;
-    const info = buildGunModel(p.w.id, p.w.att); if (p.w.sk) applySkin(info, p.w.sk); VM.gun = info.group; VM.info = info;
+    const info = buildGunModel(p.w.id, p.w.att); if (p.w.sk) applySkin(info, p.w.sk); VM.gun = info.group; VM.info = info; VM.decoHid = false;
     VM.root.add(info.group);
     const hg = p.w.stats.cat === 'HG';
     const rH = new V3(0, -0.06, 0.04), lH = hg ? new V3(0.0, -0.075, 0.02) : new V3(0, -0.02, -0.2);
@@ -6680,6 +6694,7 @@ function updateViewmodel(dt, hsp) {
   const show2x = scoped && (sid === '2x' || sid === '3x') && effZoom(p.w) <= 3;
   VM.root.visible = CAM.blend < 0.3 && !p.dead && (!scoped || show2x);
   if (VM.info && VM.info.scopeBody) VM.info.scopeBody.visible = !show2x;
+  if (VM.info && VM.info.decos && VM.decoHid !== show2x) { VM.decoHid = show2x; for (const o of VM.info.decos) o.visible = !show2x; }
   VM.show2x = show2x;
   if (!VM.gun) return;
   const ads = smooth01(p.adsT);
@@ -11460,9 +11475,11 @@ function applySkin(info, sk) {
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(_gm); gp[i * 3] = v.x; gp[i * 3 + 1] = v.y; gp[i * 3 + 2] = v.z; }
     o.geometry.setAttribute('gpos', new THREE.BufferAttribute(gp, 3));
   });
+  const had = new Set(); g.traverse(o => had.add(o));
   if (SKIN_EXT[skBase(sk)] && SKIN_EXT[skBase(sk)].wrap) SKIN_EXT[skBase(sk)].wrap(g, sk);
   if (skBase(sk) === 'wood') woodWrapGun(g, sk);
   if (skBase(sk) === 'cyber') cyberWrapGun(g, sk);
+  info.decos = []; g.traverse(o => { if (!had.has(o) && (o.isMesh || o.isSprite || o.isPoints)) info.decos.push(o); }); // 스킨 장식 (2·3배율로 조준할 때 숨겨요: 조준경 통을 숨기면 장식이 공중에 떠 보였어요)
   info.skin = sk;
 }
 
@@ -12241,10 +12258,15 @@ function ptsTxt(s) { return s.inf ? '∞' : s.pts; } // 무한 계정은 ∞
 function skinMenuLabel() { const b = $('btn-skins'); if (b) b.textContent = `✦ 스킨 상점 (${ptsTxt(skinData())}P)`; }
 function skinKeys() { const r = []; for (const k in SKIN_DEFS) for (const g of SKIN_DEFS[k].guns) r.push(k + ':' + g); return r; }
 function skinKeyName(key) { const [k, g] = key.split(':'), D = SKIN_DEFS[k]; return `${D.icon} ${D.name} ${g === 'knife' ? skinKnifeName(k) : SKIN_GUN_NAME[g]}`; }
+function skGunGrp(g) { return g === 'r1895' || g === 'r45' ? 'revolver' : g; } // 스킨 장착: 총별 탭 (리볼버 공용·R45 전용은 한 탭)
+function skGunName(g) { return g === 'knife' ? '단검' : g === 'revolver' ? '리볼버 (R1895·R45)' : SKIN_GUN_NAME[g] || g; }
+function lockerGuns(s) { const r = []; for (const g of Object.keys(SKIN_GUN_NAME).concat(skinKeys().map(k => k.split(':')[1]))) { const gg = skGunGrp(g); if (!r.includes(gg) && s.own.some(k => skGunGrp(k.split(':')[1]) === gg)) r.push(gg); } return r; }
+function lockerKeys(s, gun) { return skinKeys().filter(k => s.own.includes(k) && skGunGrp(k.split(':')[1]) === gun); }
+function lockerOn(key) { const [k, g] = key.split(':'); return skBase(skinFor(g === 'revolver' ? 'r1895' : g)) === k || (g === 'r45' && skBase(skinFor('r45')) === k); }
 function openSkinShop(mode) { // mode: 'shop' 스킨 상점 (사기) / 'locker' 스킨 장착 (보관함)
   const ov = $('skinshop'); if (ov.style.display === 'none') SKSHOP.prevMenu = G.menuOpen;
   SKSHOP.mode = mode === 'locker' ? 'locker' : 'shop';
-  if (SKSHOP.mode === 'locker') { const s = skinData(); if (!s.own.includes(SKSHOP.sel)) { const f = skinKeys().find(k => s.own.includes(k)); if (f) SKSHOP.sel = f; } }
+  if (SKSHOP.mode === 'locker') { const s = skinData(), gs = lockerGuns(s); if (!gs.includes(SKSHOP.gun)) SKSHOP.gun = gs.includes(skGunGrp(SKSHOP.sel.split(':')[1])) ? skGunGrp(SKSHOP.sel.split(':')[1]) : gs[0]; if (SKSHOP.gun) { const on = lockerKeys(s, SKSHOP.gun).find(lockerOn); SKSHOP.sel = on || 'none:' + (SKSHOP.gun === 'revolver' ? 'r1895' : SKSHOP.gun); } }
   $('sk-msg').textContent = '';
   ov.style.display = 'flex'; G.menuOpen = true;
   renderSkinShop(); skinGiftCheck(); // 열 때마다 무한 포인트 계정인지 다시 확인
@@ -12272,8 +12294,8 @@ function skinPreview() {
   if (!SKSHOP.scene) return;
   if (SKSHOP.model) SKSHOP.scene.remove(SKSHOP.model);
   const [skb, gn] = SKSHOP.sel.split(':'), id = gn === 'revolver' ? 'r1895' : gn, cs = skinData().chroma || {}, pc = SKSHOP.prevCh && SKSHOP.prevCh.key === SKSHOP.sel ? SKSHOP.prevCh.c : cs[SKSHOP.sel], sk = pc && SKIN_CH[skb][pc] ? skb + '-' + pc : skb; // (산 적 없는 크로마도 미리 보기)
-  const info = gn === 'knife' ? { group: makeKnifeModel(sk) } : buildGunModel(id, fullAttachments(id));
-  if (gn !== 'knife') applySkin(info, sk);
+  const none = skb === 'none', info = gn === 'knife' ? { group: makeKnifeModel(none ? null : sk) } : buildGunModel(id, fullAttachments(id));
+  if (gn !== 'knife' && !none) applySkin(info, sk);
   $('sk-prev').style.background = SKIN_EXT[skb] ? SKIN_EXT[skb].bg : skb === 'cyber' ? 'radial-gradient(ellipse at center,#123a5a 0%,#05030f 72%)' : skb === 'wood' ? 'radial-gradient(ellipse at center,#1d5a50 0%,#04120f 72%)' : skb === 'ice' ? 'radial-gradient(ellipse at center,#9ed6ee 0%,#1a3444 72%)' : skb === 'water' ? 'radial-gradient(ellipse at center,#1f6fb0 0%,#04182c 72%)' : skb === 'fire' ? 'radial-gradient(ellipse at center,#5a1006 0%,#0a0202 72%)' : skb === 'void' ? 'radial-gradient(ellipse at center,#3a1670 0%,#05020b 72%)' : 'radial-gradient(ellipse at center,#24306a 0%,#0b0e1d 70%)';
   const piv = new THREE.Group(), g = info.group; piv.add(g);
   const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new V3()), L = box.getSize(new V3()).length();
@@ -12284,6 +12306,7 @@ function skinPreview() {
 function renderSkinShop() {
   const s = skinData(), locker = SKSHOP.mode === 'locker', price = SKIN_DEFS.bolt.price;
   $('sk-pts').textContent = ptsTxt(s);
+  if (locker) return renderLocker(s);
   $('sk-title').textContent = locker ? '🎒 스킨 장착' : '✦ 스킨 상점';
   $('sk-hint').innerHTML = locker ? '산 스킨을 끼우거나 빼요. 한 총에는 스킨 하나만 낄 수 있어요 (단검처럼 둘 다 있으면 고른 걸로 바뀌어요). 게임 중에 바꾸면 다음 라운드부터 바뀌어요.'
     : `게임을 이기면 <b>10포인트</b> · 스킨 하나 <b>${price}포인트</b> · 크로마 <b>${CHROMA_PRICE}포인트</b> · 보유 <b style="color:#8ff3ff">${ptsTxt(s)}P</b>`;
@@ -12310,6 +12333,26 @@ function renderSkinShop() {
   $('sk-cards').innerHTML = html;
   skinMenuLabel();
 }
+function renderLocker(s) { // 발로란트처럼: 총을 고르고 → 그 총에 낄 스킨을 하나 골라요
+  $('sk-title').textContent = '🎒 스킨 장착';
+  $('sk-hint').innerHTML = '위에서 <b>총</b>을 고르고, 아래에서 그 총에 낄 스킨을 눌러요. <b>기본</b>을 누르면 스킨을 빼요.' + (G.state === 'live' || G.state === 'post' ? ' (게임 중이면 다음 라운드부터 바뀌어요)' : '');
+  $('sk-switch').textContent = '✦ 스킨 상점으로';
+  const guns = lockerGuns(s);
+  if (!guns.includes(SKSHOP.gun)) SKSHOP.gun = guns[0];
+  $('sk-tabs').innerHTML = guns.map(g => { const on = lockerKeys(s, g).find(lockerOn), D = on && SKIN_DEFS[on.split(':')[0]]; return `<b class="${g === SKSHOP.gun ? 'on' : ''}" style="color:${D ? D.col : '#cfd8ff'}" data-gun="${g}">${D ? D.icon + ' ' : ''}${skGunName(g)}<i>${lockerKeys(s, g).length}</i></b>`; }).join('');
+  $('sk-prev').style.display = guns.length ? '' : 'none';
+  if (!guns.length) { $('sk-desc').innerHTML = ''; $('sk-cards').innerHTML = `<div class="hint" style="grid-column:1/-1;text-align:center;padding:24px">아직 산 스킨이 없어요. <b>✦ 스킨 상점</b>에서 포인트로 사 보세요.</div>`; skinMenuLabel(); return; }
+  const keys = lockerKeys(s, SKSHOP.gun), onKey = keys.find(lockerOn), dk = 'none:' + (SKSHOP.gun === 'revolver' ? 'r1895' : SKSHOP.gun);
+  $('sk-desc').innerHTML = `<b>${skGunName(SKSHOP.gun)}</b> · 지금 낀 스킨: <b style="color:${onKey ? SKIN_DEFS[onKey.split(':')[0]].col : '#cfd8ff'}">${onKey ? skinKeyName(onKey) : '기본 (스킨 없음)'}</b>` + (onKey ? `<br><span style="font-size:11px;color:#889">마무리 모션: ${SKIN_DEFS[onKey.split(':')[0]].desc || ''}</span>` : '');
+  let html = `<div class="skcard ${SKSHOP.sel === dk ? 'sel' : ''}" data-eqdef="${SKSHOP.gun}" style="background:linear-gradient(160deg,#2a2f3c,#12141a);border-color:#6b7385"><h4>기본</h4><div class="st">${onKey ? '' : '장착 중 ✓'}</div><button class="btn ${onKey ? 'sub' : ''} small" data-eqdef="${SKSHOP.gun}">${onKey ? '기본으로' : '장착 중 ✓'}</button></div>`;
+  for (const key of keys) {
+    const k = key.split(':')[0], on = key === onKey, cur = (s.chroma && chromaOwned(s, key, s.chroma[key]) && s.chroma[key]) || '';
+    const chs = `<div class="chs">${Object.keys(SKIN_CH[k]).map(c => { const have = chromaOwned(s, key, c); return `<b class="${have && c === cur ? 'on' : ''} ${have ? '' : 'lock'}" title="${SKIN_CH[k][c].name}${have ? '' : ` · ${CHROMA_PRICE}P`}" style="background:${SKIN_CH[k][c].ui}" data-ch="${key}|${c}">${have ? '' : '🔒'}</b>`; }).join('')}</div>`;
+    html += `<div class="skcard ${k} ${SKSHOP.sel === key ? 'sel' : ''}" data-eqset="${key}"><h4>${skinKeyName(key)}</h4><div class="st">${on ? '장착 중 ✓ · ' : ''}${SKIN_CH[k][cur].name}</div><button class="btn ${on ? '' : 'sub'} small" data-eqset="${key}">${on ? '장착 중 ✓' : '장착하기'}</button>${chs}</div>`;
+  }
+  $('sk-cards').innerHTML = html;
+  skinMenuLabel();
+}
 function skinEquipOnly(s, key) { // 이 스킨을 끼우고, 같은 총의 다른 스킨은 빼요
   const g = key.split(':')[1]; delete s.off[key];
   const gs = g === 'revolver' ? ['revolver', 'r1895', 'r45'] : [g]; // 리볼버 공용 스킨을 끼우면 R1895·R45 전용 스킨은 빼요
@@ -12327,7 +12370,15 @@ function skinRefreshPlayer() {
     <div class="row" style="margin-top:14px;margin-bottom:0"><button class="btn sub" id="sk-close">닫기</button><button class="btn sub" id="sk-switch"></button><span class="hint" id="sk-msg" style="margin-left:10px"></span></div></div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', e => {
-    const t = e.target.closest('[data-col],[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
+    const t = e.target.closest('[data-gun],[data-eqdef],[data-eqset],[data-col],[data-ch],[data-buy],[data-eq],[data-golocker],[data-sel],#sk-close,#sk-switch'); if (!t) return;
+    if (t.dataset.gun) { SKSHOP.gun = t.dataset.gun; const s0 = skinData(), on = lockerKeys(s0, SKSHOP.gun).find(lockerOn); SKSHOP.sel = on || 'none:' + (SKSHOP.gun === 'revolver' ? 'r1895' : SKSHOP.gun); SKSHOP.prevCh = null; renderSkinShop(); skinPreview(); return; }
+    if (t.dataset.eqdef || t.dataset.eqset) {
+      if (window.__authUid && !CLOUD.on) { HUD.toast('계정 스킨을 불러오는 중이에요. 잠깐만 기다려 주세요'); return; }
+      const s1 = skinData(), later = G.state === 'live' || G.state === 'post' ? ' (다음 라운드부터)' : '';
+      if (t.dataset.eqdef) { const g = t.dataset.eqdef; for (const k of lockerKeys(s1, g)) s1.off[k] = true; SKSHOP.sel = 'none:' + (g === 'revolver' ? 'r1895' : g); $('sk-msg').textContent = `${skGunName(g)} 기본으로 바꿨어요` + later; }
+      else { const key = t.dataset.eqset; skinEquipOnly(s1, key); for (const k of lockerKeys(s1, skGunGrp(key.split(':')[1]))) if (k !== key) s1.off[k] = true; SKSHOP.sel = key; $('sk-msg').textContent = `${skinKeyName(key)} 장착했어요` + later; }
+      SKSHOP.prevCh = null; saveSettings(); skinRefreshPlayer(); skinPreview(); renderSkinShop(); return;
+    }
     if (t.dataset.col) { SKSHOP.col = t.dataset.col; const s0 = skinData(), ks = skinKeys().filter(k => k.startsWith(t.dataset.col + ':') && (SKSHOP.mode !== 'locker' || s0.own.includes(k))); if (ks[0]) SKSHOP.sel = ks[0]; SKSHOP.prevCh = null; renderSkinShop(); skinPreview(); return; }
     if ((t.dataset.ch || t.dataset.buy || t.dataset.eq) && window.__authUid && !CLOUD.on) { HUD.toast('계정 스킨을 불러오는 중이에요. 잠깐만 기다려 주세요'); return; } // 불러오기 전에 사면 손님 자료에 들어가서 사라졌어요
     const s = skinData();
@@ -14204,12 +14255,12 @@ function xmasInspectInit(p, host, sk, box) {
   const c = box.getCenter(new V3()), g2 = new THREE.Group(); VM.root.add(g2); INSP.g2 = g2;
   INSP.xs = sk2Fall(g2, 70, { w: 0.18, h: 0.35, tex: sk2FlakeTex(), size: 0.014, colors: ['#ffffff'], fall: 0.12, swayAmt: 0.02, ro: 23 });
   INSP.xs.P.material.depthTest = false; INSP.xs.P.position.set(0.05, -0.12, -0.45); INSP.bellN = 0;
-  INSP.restore = () => { XMAS_BLINK.v = 1; };
+  INSP.carol = null; INSP.restore = () => { XMAS_BLINK.v = 1; const g = INSP.carol; INSP.carol = null; if (g) try { const c = g.context, t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.25); setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 400); } catch (e) {} };
 }
 function xmasInspectTick(k, dt) {
   const t = performance.now() / 1000, u = smooth01(clamp((k - 0.1) / 0.2, 0, 1)) * (1 - smooth01(clamp((k - 0.82) / 0.12, 0, 1)));
   INSP.xs.tick(dt, u, t); XMAS_BLINK.v = 1 + u * 2.5;
-  if (INSP.bellN < 3 && k > 0.2 + INSP.bellN * 0.15) { INSP.bellN++; try { AU.xmasBells(); } catch (e) {} }
+  if (!INSP.bellN && k > 0.08) { INSP.bellN = 1; try { INSP.carol = AU.xmasCarol(); } catch (e) {} } // 캐롤 (징글벨)
 }
 SKIN_EXT.xmas = { mats: xmasMats, wrap: xmasWrapGun, knife: buildCandyCaneSword, knifeName: '지팡이 사탕 칼', finisher: xmasFinisher, tick: xmasTick, inspInit: xmasInspectInit, inspTick: xmasInspectTick,
   swing: (actor, kind, side, KP, sk) => sk2Swing(actor, kind, side, KP, sk, 'ice', ['#ffffff', '#ff4040', '#40e070', '#ffd040']), bg: 'radial-gradient(ellipse at center,#3a7a4a 0%,#0a1a0e 75%)' };
@@ -15732,7 +15783,8 @@ function econBotBuy(b) {
 function econSniperBody(id, base, victim) {
   const lv = victim.vest.lv, red = lv > 0 ? ARMOR.vest.red[lv] : 0;
   if (id === 'lynx' && lv <= 2) return MAX_HP; // 링스: 2레벨 조끼까지 몸 한 방
-  if (id === 'awm') return Math.max(MAX_HP / 2 + 1, base * 1.95 * (1 - red)); // AWM: 몸 2방
+  if (id === 'awm') return Math.max(MAX_HP - 5, base * 1.95 * (1 - red)); // AWM: 몸 한 방 맞으면 딸피 (조끼 없으면 한 방)
+  if (lv <= 2) return Math.max(MAX_HP / 2 + 1, base * 1.95 * (1 - red)); // 2레벨 조끼까지 몸 2방
   return base * 1.95 * (1 - red);
 }
 
