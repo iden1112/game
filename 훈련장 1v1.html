@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 192; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 193; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -6439,7 +6439,8 @@ function buildViewmodel() {
     g.add(VM.arms);
   } else {
     VM.lhand = null; VM.lfore = null;
-    const info = buildGunModel(p.w.id, p.w.att); if (p.w.sk) applySkin(info, p.w.sk); VM.gun = info.group; VM.info = info; VM.decoHid = false;
+    const BSv = BUILTIN_SIGHT[p.w.id], vAtt = p.w.altScope && BSv && BSv.base ? { ...p.w.att, scope: BSv.alt } : p.w.att; // P90: 2배로 바꾸면 홀로그램 대신 2배 조준경이 올라와요 (배그 젖힘 조준경)
+    const info = buildGunModel(p.w.id, vAtt); if (p.w.sk) applySkin(info, p.w.sk); VM.gun = info.group; VM.info = info; VM.decoHid = false;
     VM.root.add(info.group);
     const hg = p.w.stats.cat === 'HG';
     const rH = new V3(0, -0.06, 0.04), lH = hg ? new V3(0.0, -0.075, 0.02) : new V3(0, -0.02, -0.2);
@@ -6595,6 +6596,7 @@ function playerInput(dt) {
     if (altWin && INPUT.rmbPressed) {
       p.w.altScope = !p.w.altScope; p.ads = p.reloadT <= 0; p.shoulder = false; CAM.rDown = false;
       HUD.toast(p.w.altScope ? `${BS.name} ${BS.alt.replace('x', '')}배율` : `${BS.name} 기본 조준${BS.base ? ' (홀로그램)' : ''}`); AU.click(0.1, 2000);
+      if (BS.base) try { buildViewmodel(); } catch (e) {}
     } else if (AM === 'pubg') {
       if (INPUT.rmbPressed) { CAM.rDown = true; CAM.rHold = 0; CAM.rWasAds = p.ads; }
       if (CAM.rDown && INPUT.rmb) { CAM.rHold += dt; if (CAM.rHold > 0.2 && !CAM.rWasAds) p.shoulder = true; }
