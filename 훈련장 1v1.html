@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 193; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 194; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -15350,13 +15350,19 @@ function graffitiWrapGun(g, sk) { // 물감 방울 (뚝뚝) + 옆면 스티커
     kitMesh(g, geo, M.paints[i % M.paints.length], p.x, p.y, p.z); kitMesh(g, new THREE.SphereGeometry(0.003, 8, 6), M.paints[i % M.paints.length], p.x, p.y - 0.011 - (i % 2) * 0.006, p.z); i++; }
   for (const s of [-1, 1]) { const p = K.side(K.z0 + K.L * 0.42, s, 0.5, 0.0008); const st = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.015), M.sticker); st.position.copy(p); st.rotation.set(0, s * Math.PI / 2, 0.1 * s); st.userData.wv = true; g.add(st); }
 }
-function buildBrushKnife(sk) { // 물감 붓 칼: 붓털(물감 묻은 끝) + 은색 쇠테 + 나무 손잡이
-  const M = getSkinMats(sk), g = new THREE.Group();
-  const br = kitMesh(g, new THREE.CylinderGeometry(0.004, 0.013, 0.11, 12), sk2Std(0x2a2420, { roughness: 0.9 }), 0, 0, -0.1, 2); br.rotation.x = -Math.PI / 2;
-  const tip = kitMesh(g, new THREE.ConeGeometry(0.0085, 0.06, 12), M.paints[0], 0, 0, -0.18, 2); tip.rotation.x = -Math.PI / 2;
-  kitMesh(g, new THREE.CylinderGeometry(0.0135, 0.0125, 0.035, 12), M.ferrule, 0, 0, -0.035, 2).rotation.x = Math.PI / 2;
-  kitMesh(g, new THREE.CylinderGeometry(0.0095, 0.012, 0.1, 10), M.wood, 0, 0, 0.03, 2).rotation.x = Math.PI / 2;
-  for (const [z, ci] of [[0.0, 1], [0.03, 2], [0.06, 3]]) kitMesh(g, new THREE.SphereGeometry(0.004, 8, 6), M.paints[ci], 0.009, 0.004, z, 2);
+function buildBrushKnife(sk) { // 물감 붓 칼: 통통한 붓털(뿌리는 하얀 털, 끝은 물감에 푹 담근 색 + 뾰족) + 은색 쇠테 + 나무 손잡이
+  const M = getSkinMats(sk), g = new THREE.Group(), V2 = THREE.Vector2;
+  const lathe = (pts, mat, z) => { const geo = new THREE.LatheGeometry(pts.map(([y, r]) => new V2(r, y)), 18); const m = kitMesh(g, geo, mat, 0, 0, z, 2); m.rotation.x = -Math.PI / 2; return m; };
+  const hair = sk2Std(0xeee3cc, { roughness: 0.95 }); hair.side = THREE.DoubleSide;
+  lathe([[0, 0.0112], [0.018, 0.0146], [0.038, 0.016], [0.052, 0.0158]], hair, -0.05); // 붓털 뿌리
+  const pm = M.paints[0].clone(); pm.side = THREE.DoubleSide;
+  lathe([[0.052, 0.0159], [0.072, 0.015], [0.092, 0.0118], [0.11, 0.0074], [0.124, 0.0034], [0.136, 0.0008], [0.14, 0]], pm, -0.05); // 물감 묻은 끝 (붓 끝처럼 뾰족)
+  for (let k = 0; k < 7; k++) { const a = k * 0.9, y = 0.056 + (k % 3) * 0.012, r = 0.0152 - (k % 3) * 0.002; kitMesh(g, new THREE.SphereGeometry(0.0022 + (k % 2) * 0.001, 8, 6), pm, Math.cos(a) * r, Math.sin(a) * r, -0.05 - y, 2); } // 물감 방울
+  const fe = kitMesh(g, new THREE.CylinderGeometry(0.0118, 0.0128, 0.036, 16), M.ferrule, 0, 0, -0.032, 2); fe.rotation.x = Math.PI / 2; // 쇠테
+  for (const z of [-0.022, -0.042]) kitMesh(g, new THREE.TorusGeometry(0.0128, 0.0013, 6, 18), M.ferrule, 0, 0, z, 2); // 쇠테 주름
+  const hd = kitMesh(g, new THREE.CylinderGeometry(0.0105, 0.0092, 0.1, 14), M.wood, 0, 0, 0.036, 2); hd.rotation.x = Math.PI / 2; // 나무 손잡이 (손이 잡는 곳)
+  kitMesh(g, new THREE.SphereGeometry(0.0098, 12, 8), M.paints[1] || pm, 0, 0, 0.086, 2).scale.set(1, 1, 0.7); // 손잡이 끝 물감 칠
+  for (const [z, ci] of [[0.012, 2], [0.05, 3]]) kitMesh(g, new THREE.SphereGeometry(0.0032, 8, 6), M.paints[ci] || pm, 0.0095, 0.003, z, 2); // 손잡이에 튄 물감
   g.userData.brush = true; return g;
 }
 // ---------- 마무리 모션: 스프레이로 GG 낙서 ----------
