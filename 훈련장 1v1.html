@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 182; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 183; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2629,7 +2629,7 @@ function WADD(o) { (BUILD ? BUILD.group : scene).add(o); }
 
 // 상자 하나: 바닥 높이 y0 에서 시작
 function addBox(cx, y0, cz, w, h, d, mat, opt = {}) {
-  const b = { min: new V3(cx - w / 2, y0, cz - d / 2), max: new V3(cx + w / 2, y0 + h, cz + d / 2), kind: opt.kind || 'solid', pen: opt.pen || 0 };
+  const b = { min: new V3(cx - w / 2, y0, cz - d / 2), max: new V3(cx + w / 2, y0 + h, cz + d / 2), kind: opt.kind || 'solid', pen: opt.pen || 0, sax: opt.sax || null }; // sax: 계단이 올라가는 방향 축 ('x'/'z')
   WORLD.boxes.push(b); if (BUILD) b.map = BUILD.id;
   if (opt.invisible) return b;
   const ts = opt.texScale === undefined ? 2 : opt.texScale;
@@ -2681,7 +2681,7 @@ function stairs(x0, z0, width, steps, rise, run, dir, mat) {
     if (dir === 'z-') { cz = z0 - run * (i + 0.5); w = width; d = run; }
     if (dir === 'x+') { cx = x0 + run * (i + 0.5); w = run; d = width; }
     if (dir === 'x-') { cx = x0 - run * (i + 0.5); w = run; d = width; }
-    addBox(cx, 0, cz, w, h, d, mat, { texScale: 1.5, kind: 'stair' });
+    addBox(cx, 0, cz, w, h, d, mat, { texScale: 1.5, kind: 'stair', sax: dir[0] });
   }
 }
 
@@ -6049,7 +6049,7 @@ class Actor {
     if (top < 0 || rise < 0.4 || rise > 2.75) return false;
     // 넘으려는 그 면이 계단이면 넘기 대신 그냥 점프해요 (옆에 계단이 있는 건 상관없어요)
     { const x = this.pos.x + fx_ * hitD, z = this.pos.z + fz * hitD, r = 0.12; let stair = false, other = false;
-      for (const b of WORLD.boxes) if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && Math.abs(b.max.y - top) < 0.03) { if (b.kind === 'stair') stair = true; else other = true; }
+      for (const b of WORLD.boxes) if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && Math.abs(b.max.y - top) < 0.03) { if (b.kind === 'stair' && !(b.sax && Math.abs(b.sax === 'x' ? fx_ : fz) < 0.6)) stair = true; else other = true; } // 계단 옆면(옆에서 다가감)은 넘을 수 있어요
       if (stair && !other) return false;
       // 계단을 올라가는 중(발밑이 계단)이고 앞이 계단 높이 정도면 점프
       const under = WORLD.boxes.find(b => b.kind === 'stair' && this.pos.x > b.min.x && this.pos.x < b.max.x && this.pos.z > b.min.z && this.pos.z < b.max.z && Math.abs(b.max.y - this.pos.y) < 0.05);
