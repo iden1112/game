@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 194; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 195; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -6407,8 +6407,9 @@ function buildVMHand(mat, opt = {}) { // 레고 손: 두툼한 C자 집게(구�
   if (opt.mirror) g.scale.x = -1;
   return g;
 }
-function buildViewmodel() {
-  const p = PLAYER;
+function buildViewmodel(who) {
+  const p = who || PLAYER; VM.owner = p; // 관전 1인칭이면 관전 대상의 총·칼을 보여 줘요
+  VM.sig = vmSig(p);
   while (VM.root.children.length) VM.root.remove(VM.root.children[0]);
   VM.arms = new THREE.Group(); VM.lhand = null; VM.lfore = null; VM.heroFP = false; if (VM.hero && VM.hero.root.parent) VM.hero.root.parent.remove(VM.hero.root);
   if (p.mode === 'fist') { // 단검: 오른손에 칼 (주먹은 없어요)
@@ -6429,7 +6430,7 @@ function buildViewmodel() {
       VM.kFore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1, 10), vmSleeve); g.add(VM.kFore);
       VM.heroFP = heroFPKnifeSetup(g, fist, [fist, VM.kFore]);
     }
-    const k = makeKnifeModel(skinFor('knife'), iceLong()); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : k.userData.axe ? 1.3 : k.userData.hammer ? 1.15 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = VM.kTL; if (k.userData.axe) k.rotation.set(VM.kTL, 0, Math.PI); hand.add(k); // 칼날이 앞쪽 살짝 위로
+    const k = makeKnifeModel(p === PLAYER ? skinFor('knife') : knifeSkinOf(p), p === PLAYER ? iceLong() : false); VM.knifeModel = k; k.scale.setScalar(k.userData.katana ? 0.85 : k.userData.axe ? 1.3 : k.userData.hammer ? 1.15 : 1.25); k.position.set(0, 0.004, 0.0); k.rotation.x = VM.kTL; if (k.userData.axe) k.rotation.set(VM.kTL, 0, Math.PI); hand.add(k); // 칼날이 앞쪽 살짝 위로
     VM.root.add(g);
   } else if (p.mode === 'throw') {
     const g = buildGrenadeModel(p.throwType); g.scale.setScalar(1.1); VM.gun = g; VM.info = null;
@@ -6627,6 +6628,7 @@ function updatePlayerCamera(dt) {
   // 숨 참기 / 조준경 흔들림
   if (CAM.breathing) CAM.breath = Math.max(0, CAM.breath - dt); else CAM.breath = Math.min(5, CAM.breath + dt * 0.8);
   const w = p.w, zoomFactor = p.mode === 'gun' && w ? effZoom(w) : 1;
+  const zs = CAM.spec && !CAM.tpp && !CAM.spec.dead ? CAM.spec : null, zsF = zs && zs.mode === 'gun' && zs.w ? effZoom(zs.w) : 1; // 관전 1인칭: 관전 대상이 조준하면 같이 확대
   const swayAmt = p.adsT > 0.5 && p.mode === 'gun' ? (zoomFactor >= 3 ? 0.35 : 0.08) * (w ? w.stats.sway : 1) * STANCE[p.stance].recoil * (CAM.breathing ? 0.12 : 1) : 0;
   const t = performance.now() / 1000;
   CAM.sway.set(Math.sin(t * 0.9) * Math.cos(t * 0.5) * swayAmt * DEG, Math.sin(t * 1.3 + 1) * swayAmt * 0.7 * DEG);
@@ -6682,7 +6684,10 @@ function updatePlayerCamera(dt) {
   // 확대 (조준경)
   let fov = SETTINGS.fov;
   CAM.zoom = 1;
-  if (p.mode === 'gun' && w) {
+  if (zs) {
+    const z = 1 + (zsF - 1) * smooth01(zs.adsT || 0); CAM.zoom = z;
+    fov = 2 * Math.atan(Math.tan(SETTINGS.fov * DEG / 2) / z) / DEG;
+  } else if (p.mode === 'gun' && w) {
     const z = (1 + (zoomFactor - 1) * smooth01(p.adsT)) * (1 + 0.15 * smooth01(p.shoulderT || 0) * (1 - p.adsT));
     CAM.zoom = z;
     fov = 2 * Math.atan(Math.tan(SETTINGS.fov * DEG / 2) / z) / DEG;
@@ -6708,8 +6713,15 @@ function inspectPose(p) {
   const a = smooth01(clamp((k - 0.12) / 0.72, 0, 1));
   return { w, x: -0.09 * w, y: 0.045 * w, z: 0.06 * w, ry: w * (0.95 + 0.45 * Math.sin(a * Math.PI)), rz: w * (0.4 - 0.75 * a), rx: w * 0.18 * Math.sin(a * Math.PI * 2) };
 }
+function vmSig(a) { return a ? `${a.mode}|${a.w && a.w.id}|${a.w && a.w.altScope}|${a.w && a.w.sk}|${a.w && a.w.att && a.w.att.scope}|${a.throwType}` : ''; }
 function updateViewmodel(dt, hsp) {
-  const p = PLAYER;
+  if (typeof KC !== 'undefined' && KC.active) return; // 킬캠이 상대 총을 따로 움직여요
+  // 관전 1인칭: 관전 대상의 무기로 바꿔 끼우고 (무기를 바꾸면 따라서), 관전이 끝나면 내 무기로
+  const specFP = CAM.spec && !CAM.tpp && !CAM.spec.dead && !CAM.spec.gone ? CAM.spec : null;
+  if (specFP) { if (VM.owner !== specFP || VM.sig !== vmSig(specFP)) try { buildViewmodel(specFP); VM.switchY = 0; } catch (e) { console.warn('[specvm]', e); } }
+  else if (VM.owner && VM.owner !== PLAYER) buildViewmodel();
+  const p = specFP || PLAYER, spec = !!specFP;
+  if (spec && p.mode === 'gun' && p.w) { const cd = p.cooldown || 0; if (cd > (VM.lastCd || 0) + 0.02) { const sr = p.w.stats.cat === 'SR' || p.w.stats.cat === 'SG'; VM.kick = Math.min(VM.kick + 0.055 * (sr ? 2.2 : 1), 0.16); VM.kickRot = Math.min(VM.kickRot + (sr ? 0.12 : 0.03), 0.35); } VM.lastCd = cd; } // 관전 대상이 쏘면 총이 반동으로 튀어요
   if (p.revSpin > 0) { p.revT = (p.revT || 0) + dt; VM.revA = ((VM.revA || 0) + p.revSpin * dt) % (Math.PI * 2000); }
   else if (p.inspectT > 0) p.inspectT = Math.max(0, p.inspectT - dt);
   VM.cam.position.copy(camera.position); VM.cam.quaternion.copy(camera.quaternion);
@@ -6717,15 +6729,15 @@ function updateViewmodel(dt, hsp) {
   // 2배율: 조준경 화면 안 아래쪽에 총 앞부분이 보이게 (조준경 통은 숨김)
   const sid = p.mode === 'gun' ? effScopeId(p.w) : null;
   const show2x = scoped && (sid === '2x' || sid === '3x') && effZoom(p.w) <= 3;
-  VM.root.visible = CAM.blend < 0.3 && !p.dead && (!scoped || show2x);
+  VM.root.visible = CAM.blend < 0.3 && !p.dead && (!scoped || show2x) && (spec || !CAM.spec);
   if (VM.info && VM.info.scopeBody) VM.info.scopeBody.visible = !show2x;
   if (VM.info && VM.info.decos && VM.decoHid !== show2x) { VM.decoHid = show2x; for (const o of VM.info.decos) o.visible = !show2x; }
   VM.show2x = show2x;
   if (!VM.gun) return;
   const ads = smooth01(p.adsT);
   // 손떨림 (마우스 따라 늦게)
-  VM.swayX = damp(VM.swayX, clamp(-INPUT.mdx * 0.0006, -0.04, 0.04), 8, dt);
-  VM.swayY = damp(VM.swayY, clamp(INPUT.mdy * 0.0006, -0.04, 0.04), 8, dt);
+  VM.swayX = damp(VM.swayX, spec ? 0 : clamp(-INPUT.mdx * 0.0006, -0.04, 0.04), 8, dt);
+  VM.swayY = damp(VM.swayY, spec ? 0 : clamp(INPUT.mdy * 0.0006, -0.04, 0.04), 8, dt);
   VM.kick = damp(VM.kick, 0, 16, dt); VM.kickRot = damp(VM.kickRot, 0, 12, dt);
   { // 꺼내기: 처음 0.35초 동안 아래에서 올라오고, 그다음 노리쇠 당기기 (아래 rackPose)
     const drawing = p.mode === 'gun' && p.drawDur > 0 && p.switchT > 0, dk = drawing ? 1 - p.switchT / p.drawDur : 1, rise = drawing ? Math.min(1, (p.drawDur - p.switchT) / p.drawDur) : 1;
@@ -6831,7 +6843,7 @@ function updateViewmodel(dt, hsp) {
   // 볼트 당기기
   if (p.boltT > 0 && p.w.stats.def.interval > 0.5) { const k = 1 - p.boltT / p.w.stats.def.interval, e = Math.sin(clamp((k - 0.08) / 0.85, 0, 1) * Math.PI); rz -= e * 0.42; ry -= e * 0.12; pos.y -= e * 0.035; pos.z += e * 0.05; pos.x -= e * 0.02; }
   // 파쿠르: 총을 내리고 옆으로 비킴 (손으로 짚는 느낌)
-  const vk = CAM.vaultK || 0;
+  const vk = spec ? 0 : CAM.vaultK || 0;
   pos.y -= vk * 0.22; pos.x += vk * 0.08; rz += vk * 0.9; rx -= vk * 0.5;
   if (p.inspectT > 0) { const I = inspectPose(p); pos.x += I.x; pos.y += I.y; pos.z += I.z; rx += I.rx; ry += I.ry; rz += I.rz; }
   // 기울이기
@@ -7526,19 +7538,20 @@ const HUD = {
     const cookOn = p.mode === 'throw' && p.cookT >= 0;
     UI('cook', 'style.display', cookOn ? 'block' : 'none');
     if (cookOn) UI('cookfill', 'style.width', (1 - p.cookT / THROWABLES[p.throwType].fuse) * 100 + '%');
-    // 조준선
-    const scope = p.mode === 'gun' && w ? effScopeId(w) : null;
-    const zoom = w ? effZoom(w) : 1;
-    const full = p.adsT > 0.85 && scope && zoom >= 2 && scope !== 'iron' && CAM.blend < 0.5;
+    // 조준선 (관전 1인칭이면 관전 대상의 조준선·조준경)
+    const sq = CAM.spec && !CAM.tpp && !CAM.spec.dead && !CAM.spec.gone ? CAM.spec : null, q = sq || p, qw = sq ? sq.w : w;
+    const scope = q.mode === 'gun' && qw ? effScopeId(qw) : null;
+    const zoom = qw ? effZoom(qw) : 1;
+    const full = (q.adsT || 0) > 0.85 && scope && zoom >= 2 && scope !== 'iron' && CAM.blend < 0.5;
     UI('scope', 'style.display', full ? 'block' : 'none');
     const rv = scope ? ((SETTINGS.ret || {})[scope] || 0) : 0; // PgUp/PgDn 으로 고른 조준점 모양
     if (full) { UI('scope', 'className', 'sc-' + scope + (rv ? ' rv' + rv : '')); }
-    const dotOn = p.adsT > 0.9 && (scope === 'reddot' || scope === 'holo') && CAM.blend < 0.5;
+    const dotOn = (q.adsT || 0) > 0.9 && (scope === 'reddot' || scope === 'holo') && CAM.blend < 0.5;
     UI('ret', 'style.display', dotOn ? 'block' : 'none'); if (dotOn) UI('ret', 'className', 'r-' + scope + (rv ? ' rv' + rv : ''));
     const isSG = p.mode === 'gun' && w && w.stats.cat === 'SG';
     const showSG = isSG && !p.dead && !(p.sprint && Math.hypot(p.vel.x, p.vel.z) > 3);
     document.documentElement.classList.toggle('aiming', p.adsT > 0.5 && p.mode === 'gun' && !p.dead);
-    const showCross = !isSG && !(p.adsT > 0.5 && CAM.blend < 0.5) && !p.dead && p.mode === 'gun' && !(p.sprint && Math.hypot(p.vel.x, p.vel.z) > 3);
+    const showCross = typeof KC !== 'undefined' && KC.active && KC.fpAds !== undefined ? KC.fpAds < 0.5 : sq ? sq.mode === 'gun' && !((sq.adsT || 0) > 0.5) && CAM.blend < 0.5 && !(qw && qw.stats.cat === 'SG') : !isSG && !(p.adsT > 0.5 && CAM.blend < 0.5) && !p.dead && p.mode === 'gun' && !(p.sprint && Math.hypot(p.vel.x, p.vel.z) > 3);
     UI('cross', 'style.display', showCross ? 'block' : 'none');
     UI('sgc', 'style.display', showSG ? 'block' : 'none');
     if (showSG) { // 산탄총: 배그처럼 초록 원 조준선 (원 크기 = 산탄이 퍼지는 범위)
@@ -16025,7 +16038,7 @@ function kcRecord(dt) {
       if (!a || a.gone || !a.soldier) continue;
       const r = a.soldier.root;
       fr.a.push({ a, p: r.position.clone(), ry: r.rotation.y, st: a.soldier._st ? { ...a.soldier._st } : null, vis: r.visible, dead: !!a.dead,
-        eye: a.eyePos ? a.eyePos.clone() : r.position.clone().setY(r.position.y + 1.5), yaw: a.yaw, pitch: a.pitch || 0, gun: a.soldier.gunMount && a.soldier.gunMount.children[0] || null });
+        eye: a.eyePos ? a.eyePos.clone() : r.position.clone().setY(r.position.y + 1.5), yaw: a.yaw, pitch: a.pitch || 0, ads: a.adsT || 0, gun: a.soldier.gunMount && a.soldier.gunMount.children[0] || null });
     }
     KC.buf.push(fr);
   }
@@ -16050,6 +16063,7 @@ function kcStart(killer, tDeath, info) {
   KC.cam = null; KC.active = true; KC.killer = killer; KC.from = from; KC.to = to; KC.tDeath = tDeath; KC.t = from; KC.save = save; KC.info = info; KC.shotI = 0;
   KC.frames = KC.buf.filter(f => f.t >= from - 0.1 && f.t <= to + 0.1);
   KC.shotList = KC.shots.filter(s => s.t >= from && s.t <= to);
+  KC.fpAds = 0; try { buildViewmodel(killer); VM.switchY = 0; VM.kick = 0; VM.kickRot = 0; } catch (e) { console.warn('[kcvm]', e); } // 상대 눈으로 (상대 총이 보이게)
   kcUI(true, killer, info);
 }
 function kcStop() {
@@ -16057,7 +16071,8 @@ function kcStop() {
   KC.active = false; KC.pending = null;
   for (const s of KC.save) { const r = s.a.soldier.root; r.position.copy(s.p); r.rotation.y = s.ry; r.visible = s.vis; if (s.st) try { s.a.soldier.animate(s.st, 1); } catch (e) {} }
   for (const x of KC.tr) x.m.visible = false; KC.tr.length = 0;
-  KC.buf.length = 0; KC.shots.length = 0;
+  KC.buf.length = 0; KC.shots.length = 0; KC.fpAds = undefined;
+  try { buildViewmodel(); } catch (e) {}
   kcUI(false);
 }
 // 매 프레임 (카메라 계산 뒤, 그리기 직전): 기록된 장면을 씌워요
@@ -16079,30 +16094,32 @@ function kcApply(dt) {
     let dy = eb.ry - ea.ry; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
     r.rotation.y = ea.ry + dy * k; r.visible = ea.vis || !ea.dead;
     if (ea.st) try { ea.a.soldier.animate(k < 0.5 ? ea.st : eb.st, Math.min(dt, 0.05)); } catch (e) {}
-    if (ea.a === KC.killer) kE = { e: _kcE.lerpVectors(ea.eye, eb.eye, k), yaw: ea.yaw + (((eb.yaw - ea.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k, pitch: ea.pitch + (eb.pitch - ea.pitch) * k };
+    if (ea.a === KC.killer) kE = { e: _kcE.lerpVectors(ea.eye, eb.eye, k), yaw: ea.yaw + (((eb.yaw - ea.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k, pitch: ea.pitch + (eb.pitch - ea.pitch) * k, ads: lerp(ea.ads || 0, eb.ads || 0, k) };
   }
   // 총알: 기록된 발사를 예광탄으로
   while (KC.shotI < KC.shotList.length && KC.shotList[KC.shotI].t <= KC.t) {
-    const s = KC.shotList[KC.shotI++]; const m = getTracer(); m.visible = true; KC.tr.push({ m, o: s.o, d: s.d, age: 0 });
+    const s = KC.shotList[KC.shotI++]; if (s.owner === KC.killer) { const sr = VM.owner && VM.owner.w && (VM.owner.w.stats.cat === 'SR' || VM.owner.w.stats.cat === 'SG'); VM.kick = Math.min(VM.kick + 0.055 * (sr ? 2.2 : 1), 0.16); VM.kickRot = Math.min(VM.kickRot + (sr ? 0.12 : 0.03), 0.35); } const m = getTracer(); m.visible = true; KC.tr.push({ m, o: s.o, d: s.d, age: 0 });
   }
   KC.tr = KC.tr.filter(x => { x.age += dt * (slow ? 0.35 : 1); const L = x.age * 350; if (L > 120) { x.m.visible = false; return false; }
     const tip = _kcC.copy(x.o).addScaledVector(x.d, L); x.m.position.copy(tip); x.m.lookAt(_kcL.copy(tip).add(x.d)); x.m.scale.set(0.03, 0.03, Math.min(L, 3)); return true; });
-  // 카메라: 상대 어깨 너머
+  // 카메라: 상대 눈 (1인칭) + 상대 총·조준선
   if (kE) {
-    const cp = Math.cos(kE.pitch), fw = _kcF.set(-Math.sin(kE.yaw) * cp, Math.sin(kE.pitch), -Math.cos(kE.yaw) * cp), rt = _kcR.set(Math.cos(kE.yaw), 0, -Math.sin(kE.yaw));
-    // 어깨 너머 자리 몇 군데 중 벽에 안 막히는 곳 (다 막히면 제일 멀리 빠지는 곳)
-    let best = null, bestT = -1;
-    for (const [bk, rr, up] of KC_CAMS) {
-      const w = _kcW.copy(kE.e).addScaledVector(fw, -bk).addScaledVector(rt, rr); w.y += up;
-      const d = _kcL.copy(w).sub(kE.e), Ld = d.length(); d.divideScalar(Ld || 1);
-      const hit = raycastWorld(kE.e, d, Ld + 0.25), tt = hit ? Math.max(0, hit.t - 0.25) / Ld : 1;
-      if (tt > bestT) { bestT = tt; best = _kcC.copy(kE.e).addScaledVector(d, Ld * Math.min(1, tt)); }
-      if (tt >= 1) break;
+    const cp = Math.cos(kE.pitch), fw = _kcF.set(-Math.sin(kE.yaw) * cp, Math.sin(kE.pitch), -Math.cos(kE.yaw) * cp);
+    camera.position.copy(kE.e); camera.lookAt(_kcL.copy(kE.e).add(fw));
+    const kw = KC.killer.mode === 'gun' && KC.killer.w, zf = kw ? Math.min(effZoom(kw), 4) : 1, z = 1 + (zf - 1) * smooth01(kE.ads);
+    const fov = 2 * Math.atan(Math.tan(SETTINGS.fov * DEG / 2) / z) / DEG; if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    KC.killer.soldier.root.visible = false; KC.fpAds = kw ? kE.ads : 1;
+    VM.cam.position.copy(camera.position); VM.cam.quaternion.copy(camera.quaternion);
+    VM.kick = damp(VM.kick, 0, 16, dt); VM.kickRot = damp(VM.kickRot, 0, 12, dt);
+    if (VM.gun) {
+      const a = smooth01(kE.ads), info = VM.info, cat = kw ? kw.stats.cat : '', hg = cat === 'HG';
+      const hip = hg ? new V3(0.15, -0.15, -0.38) : new V3(0.16, -0.16, -0.36);
+      const ads = info && info.sightY !== undefined ? new V3(0, -info.sightY, hg ? -0.32 : -0.22) : hip;
+      const pos = kw ? hip.lerp(ads, a) : new V3(0.16, -0.18, -0.32); pos.y -= VM.kick * 0.15 * (1 - a * 0.6); pos.z += VM.kick * 0.6;
+      VM.gun.position.copy(pos); VM.gun.rotation.set(VM.kickRot * (1 - a * 0.6), 0, 0);
     }
-    const want = KC.cam ? KC.cam.lerp(best, Math.min(1, dt * 8)) : (KC.cam = best.clone());
-    camera.position.copy(want); camera.lookAt(_kcL.copy(kE.e).addScaledVector(fw, 30)); if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
-  }
-  VM.root.visible = false;
+    VM.root.visible = !(kw && kE.ads > 0.85 && effZoom(kw) >= 4); // 고배율 조준경은 총을 숨겨요
+  } else VM.root.visible = false;
   if (KC.ui) KC.ui.bar.style.width = `${clamp((KC.t - KC.from) / (KC.to - KC.from), 0, 1) * 100}%`;
 }
 function kcUI(on, killer, info) {
@@ -16113,7 +16130,7 @@ function kcUI(on, killer, info) {
 #killcam .tag{position:absolute;top:calc(9vh + 14px);left:24px;font:900 22px system-ui,sans-serif;color:#ff5a4a;letter-spacing:2px;text-shadow:0 2px 6px #000}
 #killcam .who{position:absolute;bottom:calc(9vh + 18px);left:50%;transform:translateX(-50%);font:700 18px system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;text-align:center}
 #killcam .who b{color:#ff8a7a}#killcam .who small{display:block;color:#bbb;font-size:13px;font-weight:500;margin-top:4px}
-body.kc-on #hud>*:not(#feed),body.kc-on #zone-hud,body.kc-on #zone-tint,body.kc-on #econ-money,body.kc-on #econ-pick,body.kc-on #dealt{visibility:hidden!important}
+body.kc-on #hud>*:not(#feed):not(#cross):not(#ret),body.kc-on #zone-hud,body.kc-on #zone-tint,body.kc-on #econ-money,body.kc-on #econ-pick,body.kc-on #dealt{visibility:hidden!important}
 #killcam .pg{position:absolute;bottom:9vh;left:0;height:3px;background:#ff5a4a}`;
     document.head.appendChild(st);
     const el = document.createElement('div'); el.id = 'killcam';
