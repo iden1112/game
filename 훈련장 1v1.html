@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 183; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 184; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -2629,7 +2629,7 @@ function WADD(o) { (BUILD ? BUILD.group : scene).add(o); }
 
 // 상자 하나: 바닥 높이 y0 에서 시작
 function addBox(cx, y0, cz, w, h, d, mat, opt = {}) {
-  const b = { min: new V3(cx - w / 2, y0, cz - d / 2), max: new V3(cx + w / 2, y0 + h, cz + d / 2), kind: opt.kind || 'solid', pen: opt.pen || 0, sax: opt.sax || null }; // sax: 계단이 올라가는 방향 축 ('x'/'z')
+  const b = { min: new V3(cx - w / 2, y0, cz - d / 2), max: new V3(cx + w / 2, y0 + h, cz + d / 2), kind: opt.kind || 'solid', pen: opt.pen || 0, sax: opt.sax || null, nv: !!opt.noVault }; // nv: 넘기(파쿠르)로 못 올라가는 면 (못 올라가게 만든 지붕) // sax: 계단이 올라가는 방향 축 ('x'/'z')
   WORLD.boxes.push(b); if (BUILD) b.map = BUILD.id;
   if (opt.invisible) return b;
   const ts = opt.texScale === undefined ? 2 : opt.texScale;
@@ -6049,7 +6049,7 @@ class Actor {
     if (top < 0 || rise < 0.4 || rise > 2.75) return false;
     // 넘으려는 그 면이 계단이면 넘기 대신 그냥 점프해요 (옆에 계단이 있는 건 상관없어요)
     { const x = this.pos.x + fx_ * hitD, z = this.pos.z + fz * hitD, r = 0.12; let stair = false, other = false;
-      for (const b of WORLD.boxes) if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && Math.abs(b.max.y - top) < 0.03) { if (b.kind === 'stair' && !(b.sax && Math.abs(b.sax === 'x' ? fx_ : fz) < 0.6)) stair = true; else other = true; } // 계단 옆면(옆에서 다가감)은 넘을 수 있어요
+      for (const b of WORLD.boxes) if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && Math.abs(b.max.y - top) < 0.03) { if (b.nv) return false; if (b.kind === 'stair' && !(b.sax && Math.abs(b.sax === 'x' ? fx_ : fz) < 0.6)) stair = true; else other = true; } // 계단 옆면(옆에서 다가감)은 넘을 수 있어요
       if (stair && !other) return false;
       // 계단을 올라가는 중(발밑이 계단)이고 앞이 계단 높이 정도면 점프
       const under = WORLD.boxes.find(b => b.kind === 'stair' && this.pos.x > b.min.x && this.pos.x < b.max.x && this.pos.z > b.min.z && this.pos.z < b.max.z && Math.abs(b.max.y - this.pos.y) < 0.05);
@@ -9340,8 +9340,8 @@ function house(F, w, d, h, mat, o = {}) {
   }
   // o.roof: true = 올라갈 수 있는 지붕, false = 지붕 없음, 그 외 = 평평한 지붕 / o.pitched = 뾰족 지붕
   if (!o.ruin && (o.roof !== false || o.pitched)) {
-    if (!o.pitched || o.roof) F.box(0, h, 0, w, 0.25, d, o.roofMat || MAT.concreteDark, { texScale: 3 });
-    else F.box(0, h, 0, w, 0.25, d, o.pitchMat || M2.roofTile, { texScale: 3 });
+    if (!o.pitched || o.roof) F.box(0, h, 0, w, 0.25, d, o.roofMat || MAT.concreteDark, { texScale: 3, noVault: o.roof !== true });
+    else F.box(0, h, 0, w, 0.25, d, o.pitchMat || M2.roofTile, { texScale: 3, noVault: true });
     if (o.roof === true) { // 올라갈 수 있는 지붕: 앞쪽 난간 + 계단
       F.box(0, h + 0.25, d / 2 - 0.15, w, 0.85, 0.3, o.roofMat || MAT.concrete);
       const steps = Math.ceil((h + 0.25) / 0.33), rise = (h + 0.25) / steps, run = 0.45;
@@ -9384,7 +9384,7 @@ function building2(F, w, d, mat, o = {}) {
   // 난간 (뚫린 곳에 안 떨어지게, 계단 끝 쪽은 열어 둬요)
   F.box(hx1 + 0.05, base2, (z0 + 0.9 + z1) / 2, 0.1, 1.0, z1 - z0 - 0.9, MAT.metal); // 맨 위(뒤쪽) 0.9m 는 열어 둬요
   // 지붕
-  F.box(0, base2 + h2, 0, w, 0.25, d, o.roofMat || MAT.concreteDark, { texScale: 3 });
+  F.box(0, base2 + h2, 0, w, 0.25, d, o.roofMat || MAT.concreteDark, { texScale: 3, noVault: true }); // 지붕은 못 올라가요
 }
 NOPOS.add(building2);
 function ruinWalls(F, w, d, h, mat) { // 무너진 집: 벽이 군데군데 남아 있음
