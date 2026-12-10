@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 188; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 189; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -3268,7 +3268,7 @@ const WEAPON_TABLE = [
   ['tommy', 'Tommy Gun', 'SMG', '.45 ACP', 40, 280, 0.086, 30, 50, 3.0, 'SA', 0.38, 0.20, 2, 'mgx'],
   ['bizon', 'PP-19 Bizon', 'SMG', '9×18mm 마카로프', 35, 408, 0.086, 53, 53, 3.2, 'SA', 0.30, 0.15, 5, 'm'],
   ['mp5k', 'MP5K', 'SMG', '9×19mm 파라벨룸', 33, 400, 0.067, 30, 40, 2.4, 'SBA', 0.32, 0.15, 5, 'mgxs'],
-  ['p90', 'P90', 'SMG', '5.7×28mm', 35, 715, 0.060, 50, 50, 2.5, 'A', 0.28, 0.15, 5, ''],
+  ['p90', 'P90', 'SMG', '5.7×28mm', 35, 715, 0.060, 50, 50, 2.5, 'A', 0.28, 0.15, -1, ''], // 배그처럼 홀로그램 + 2배 젖힘 조준경이 붙어 나와요
   ['js9', 'JS9', 'SMG', '9×19mm 파라벨룸', 34, 400, 0.067, 30, 40, 2.4, 'SA', 0.28, 0.14, 5, 'mgx'],
   ['sks', 'SKS', 'DMR', '7.62×39mm', 53, 800, 0.090, 10, 20, 2.9, 'S', 1.04, 0.40, 8, 'mgxs'],
   ['slr', 'SLR', 'DMR', '7.62×51mm NATO', 56, 840, 0.100, 10, 20, 2.9, 'S', 1.28, 0.48, 8, 'mxs'],
@@ -3422,8 +3422,10 @@ function fullAttachments(id, choice = {}) {
   };
 }
 // 지금 실제 배율 (Win94 Alt+우클릭 4배율, 휠 줌 포함)
-function effZoom(w) { if (!w) return 1; if (w.altScope) return 4; return w.zoomSel && w.stats.scopeZoom >= 3 ? w.zoomSel : w.stats.scopeZoom; }
-function effScopeId(w) { if (!w) return null; if (w.altScope) return '4x'; return w.stats.def.integrated ? '4x' : w.att.scope || 'iron'; }
+// 붙어 나오는 조준경: base = 기본, alt = Alt + 우클릭으로 바꾸는 조준경
+const BUILTIN_SIGHT = { win94: { base: null, alt: '4x', name: 'Win94' }, p90: { base: 'holo', alt: '2x', name: 'P90' } };
+function effZoom(w) { if (!w) return 1; const B = BUILTIN_SIGHT[w.id]; if (w.altScope && B) return scopeZoom(B.alt); return w.zoomSel && w.stats.scopeZoom >= 3 ? w.zoomSel : w.stats.scopeZoom; }
+function effScopeId(w) { if (!w) return null; const B = BUILTIN_SIGHT[w.id]; if (w.altScope && B) return B.alt; return w.stats.def.integrated ? '4x' : w.att.scope || (B && B.base) || 'iron'; }
 function scopeZoom(id) { const s = SCOPES.find(s => s.id === id); return s ? s.zoom : 1.15; }
 
 // 파츠를 적용한 실제 수치
@@ -3436,6 +3438,7 @@ function weaponStats(id, att) {
   if (w.integrated) s.scopeZoom = 4;
   if (w.cat === 'XB') { s.suppressed = true; s.flashHidden = true; }
   if (att.scope) s.scopeZoom = scopeZoom(att.scope);
+  else if (BUILTIN_SIGHT[id] && BUILTIN_SIGHT[id].base) s.scopeZoom = scopeZoom(BUILTIN_SIGHT[id].base);
   s.spreadMul = 1; s.spreadV = 1; s.spreadH = 1; s.shake = 1;
   for (const key of ['muzzle', 'grip', 'mag', 'stock']) {
     const fx = att[key] && ATT_FX[key][att[key]]; if (!fx) continue;
@@ -3493,6 +3496,7 @@ const CY = (r1, r2, h, s = 10, open = false) => new THREE.CylinderGeometry(r1, r
 
 // 총 모델: 총구는 -z 방향, 원점은 방아쇠 위치
 function buildGunModel(id, att) {
+  if (BUILTIN_SIGHT[id] && BUILTIN_SIGHT[id].base && !(att && att.scope)) att = { ...(att || {}), scope: BUILTIN_SIGHT[id].base }; // P90: 홀로그램이 붙어 있어요
   if (typeof GUN_NEW !== 'undefined' && GUN_NEW[id]) return buildGunNew(id, att);
   const w = WEAPONS[id], st = GUN_STYLE[id] || { body: 'black', rec: 0.34, bar: 0.25, mag: 'str' };
   const g = new THREE.Group();
@@ -6508,7 +6512,7 @@ function playerInput(dt) {
   if (p.sprint) CAM.leanT = 0;
   p.leanTarget = CAM.leanT || 0;
   if (P.KeyV) { CAM.tpp = !CAM.tpp; HUD.toast(CAM.tpp ? '3인칭' : '1인칭'); }
-  CAM.free = !!(K.AltLeft || K.AltRight) && !p.ads && !INPUT.rmb && !(p.w && p.w.id === 'win94' && p.adsT > 0);
+  CAM.free = !!(K.AltLeft || K.AltRight) && !p.ads && !INPUT.rmb && !(p.w && BUILTIN_SIGHT[p.w.id] && p.adsT > 0);
   // 무기 바꾸기
   for (const [k, n] of [['Digit1', 0], ['Digit2', 1], ['Digit3', 2]]) if (P[k]) { const i = econSlotIndex(p, n); if (i >= 0) p.equip(i); }
   zoneInput(p, P); econInput(p, P);
@@ -6549,11 +6553,11 @@ function playerInput(dt) {
     p.trigger = INPUT.lmb;
     // 우클릭: 배그식 = 짧게 누르면 조준, 길게 누르면 견착
     const AM = SETTINGS.aimMode;
-    // Win94: Alt + 우클릭 = 4배율 조준으로 바꾸기 (다시 누르면 원래대로)
-    const altWin = p.w && p.w.id === 'win94' && (K.AltLeft || K.AltRight);
+    // Win94·P90: Alt + 우클릭 = 붙어 있는 다른 조준경으로 바꾸기 (Win94 4배, P90 2배 젖힘 조준경 · 다시 누르면 원래대로)
+    const BS = p.w && BUILTIN_SIGHT[p.w.id], altWin = BS && (K.AltLeft || K.AltRight);
     if (altWin && INPUT.rmbPressed) {
       p.w.altScope = !p.w.altScope; p.ads = p.reloadT <= 0; p.shoulder = false; CAM.rDown = false;
-      HUD.toast(p.w.altScope ? 'Win94 4배율' : 'Win94 기본 조준'); AU.click(0.1, 2000);
+      HUD.toast(p.w.altScope ? `${BS.name} ${BS.alt.replace('x', '')}배율` : `${BS.name} 기본 조준${BS.base ? ' (홀로그램)' : ''}`); AU.click(0.1, 2000);
     } else if (AM === 'pubg') {
       if (INPUT.rmbPressed) { CAM.rDown = true; CAM.rHold = 0; CAM.rWasAds = p.ads; }
       if (CAM.rDown && INPUT.rmb) { CAM.rHold += dt; if (CAM.rHold > 0.2 && !CAM.rWasAds) p.shoulder = true; }
