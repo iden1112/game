@@ -278,6 +278,8 @@ h3.sec{font-size:13px;color:#9aa4ad;margin-bottom:8px;letter-spacing:1px}
   <div class="stabs"><button data-tab="game" class="on">게임</button><button data-tab="ctrl">마우스·조작</button><button data-tab="keys">키 설정</button><button data-tab="video">화면</button><button data-tab="sound">소리</button><button data-tab="xh">조준선</button></div>
   <div class="spane on" data-pane="game">
   <label>봇 난이도</label><select id="set-diff"></select><span></span>
+  <label>자기장·보급 (봇전)</label><select id="set-zone"><option value="1">켜기</option><option value="0">끄기</option></select><span></span>
+  <label>킬캠</label><select id="set-killcam"><option value="1">켜기 · 죽으면 상대 시점 다시 보기</option><option value="0">끄기</option></select><span></span>
   <label>경제 모드 (봇전)</label><select id="set-econ"><option value="0">끄기 · 총 골라서 시작</option><option value="1">켜기 · 돈으로 총 사기</option></select><span></span>
   <label>헬멧·조끼</label><select id="set-armor"><option value="0">없음</option><option value="1">1레벨</option><option value="2">2레벨</option><option value="3">3레벨</option></select><span></span>
   </div>
@@ -1061,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 181; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 182; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -1074,7 +1076,7 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI;
 const _v1 = new V3(), _v2 = new V3(), _v3 = new V3(), _v4 = new V3();
 
 const SETTINGS = {
-  sens: 1.0, adsSens: 0.8, fov: 75, difficulty: 1, armor: 2, econ: false, volume: 0.8,
+  sens: 1.0, adsSens: 0.8, fov: 75, difficulty: 1, armor: 2, econ: false, zone: true, killcam: true, volume: 0.8,
   aimMode: 'pubg', crouchMode: 'toggle', leanMode: 'hold', sprintMode: 'hold', nick: '', quality: 'mid',
   xh: { preset: 'pubg', color: '#ffffff', len: 10, th: 2, gap: 4, dot: 0, out: 1, dyn: 1 }, ret: {},
 };
@@ -5469,6 +5471,7 @@ function spawnBullet(owner, origin, dir, st, pelletDmg) {
   if (st.def.cat === 'XB') { b.arrow = getArrow(); b.arrow.position.copy(origin); b.arrow.lookAt(_v4.copy(origin).sub(dir)); }
   else if (st.def.cat !== 'SG' || Math.random() < 0.35) { b.tracer = getTracer(); b.tracer.scale.set(0, 0, 0); }
   BULLETS.push(b);
+  try { kcOnShot(owner, origin, dir); } catch (e) {}
 }
 const _sbC = new V3(), _sbD = new V3(), _sbO = new V3();
 const _bp = new V3(), _bn = new V3(), _bd = new V3(), _hbTmp = {};
@@ -6007,7 +6010,7 @@ class Actor {
       const r = reach ? raycastWorld(c, f, reach) : null;
       this.wallK = damp(this.wallK || 0, r ? clamp(1 - (r.t - 0.3) / (reach - 0.3), 0, 1) : 0, 12, dt);
     }
-    s.animate({ wallK: this.wallK, speed: hsp, stance: this.stance, sprint: this.sprint && hsp > 3, air: !this.onGround && !this.vault, lean: this.lean, pitch: this.pitch, dead: this.dead, stanceH: s.body.position.y, reloadT: this.reloadT > 0 ? 1 - this.reloadT / (this.reloadDur || 1) : 0, vault: this.vault ? Math.min(1, this.vault.t) : (this.netVault >= 0 ? this.netVault : -1), vaultOver: this.vault ? this.vault.over : !!this.netVaultOver, vaultEdge: this.vault ? this.vault.edge : this.netEdge || null, yaw: this.yaw, proneTr: this.proneLock > 0 ? { p: 1 - this.proneLock / this.proneDur, down: this.stance === 'prone' } : null, thr: this.throwAnimT > 0 ? 1 - this.throwAnimT / 0.5 : 0, thrUnder: this.throwUnder, heal: this.healT > 0 || !!this.netHeal, landK: this.landT > 0 ? this.landT / (this.landDur || 0.5) : (this.netLand || 0), pinUp: this.mode === 'throw' && this.pin }, dt);
+    s._st = { wallK: this.wallK, speed: hsp, stance: this.stance, sprint: this.sprint && hsp > 3, air: !this.onGround && !this.vault, lean: this.lean, pitch: this.pitch, dead: this.dead, stanceH: s.body.position.y, reloadT: this.reloadT > 0 ? 1 - this.reloadT / (this.reloadDur || 1) : 0, vault: this.vault ? Math.min(1, this.vault.t) : (this.netVault >= 0 ? this.netVault : -1), vaultOver: this.vault ? this.vault.over : !!this.netVaultOver, vaultEdge: this.vault ? this.vault.edge : this.netEdge || null, yaw: this.yaw, proneTr: this.proneLock > 0 ? { p: 1 - this.proneLock / this.proneDur, down: this.stance === 'prone' } : null, thr: this.throwAnimT > 0 ? 1 - this.throwAnimT / 0.5 : 0, thrUnder: this.throwUnder, heal: this.healT > 0 || !!this.netHeal, landK: this.landT > 0 ? this.landT / (this.landDur || 0.5) : (this.netLand || 0), pinUp: this.mode === 'throw' && this.pin }; if (!KC.active) s.animate(s._st, dt); // 킬캠 중에는 기록된 자세를 써요
     { // 3인칭 단검: 찌를 때 팔과 칼이 앞으로 쭉
       if (this.remote && this.punchT > 0) this.punchT = Math.max(0, this.punchT - dt);
       const k = this.mode === 'fist' && this.punchT > 0 ? Math.sin(clamp(1 - this.punchT / (this.punchDur || 0.3), 0, 1) * Math.PI) * (this.punchKind === 'stab' ? 1.2 : 0.8) : 0;
@@ -6293,6 +6296,7 @@ class Actor {
     const myId = this === PLAYER ? NET.id : this.netId;
     if ((this === PLAYER || this.netBot) && NET.active) netSend({ t: 'died', killer: !from || from === this ? myId : from === PLAYER ? NET.id : from.netId, as: assists.map(a => a === PLAYER ? NET.id : a.netId), weapon: info && info.weapon, head: !!(info && info.head), dist: info && info.dist || 0, sk: info && info.sk || undefined }, '*', myId);
     try { econOnDeath(this, from); } catch (e) { console.warn(e); }
+    try { kcOnDeath(this, from, info); } catch (e) {}
     GAME.onKill(from, this, info);
   }
 }
@@ -6485,7 +6489,7 @@ function playerInput(dt) {
   CAM.free = !!(K.AltLeft || K.AltRight) && !p.ads && !INPUT.rmb && !(p.w && p.w.id === 'win94' && p.adsT > 0);
   // 무기 바꾸기
   for (const [k, n] of [['Digit1', 0], ['Digit2', 1], ['Digit3', 2]]) if (P[k]) { const i = econSlotIndex(p, n); if (i >= 0) p.equip(i); }
-  econInput(p, P);
+  zoneInput(p, P); econInput(p, P);
   if (P.Digit5 || P.KeyG) p.equipThrow();
   if (P.KeyX) p.holster(); // 총 넣기 → 단검
   if (P.F3 && !p.dead) playerPing(); // 핑 찍기
@@ -7296,6 +7300,7 @@ function botUpdate(dt, b = BOT) {
       b.sprint = moveTo && b.pos.distanceTo(moveTo) > 12;
     }
   }
+  { const zg = zoneBotGoal(b); if (zg && (!moveTo || !known || b.pos.distanceTo(zg) > 4)) { moveTo = zg; b.sprint = true; } } // 자기장 밖이면 안쪽으로
   if (moveTo) {
     if (!ai.path || ai.repathT <= 0 || !ai.goal || ai.goal.distanceTo(moveTo) > 2) botGoTo(moveTo, b);
     const path = ai.path;
@@ -7655,7 +7660,7 @@ const GAME = {
   },
   // side: true 면 내가 북쪽(+z)에서 시작
   newRound(sideOverride) {
-    G.round++; econBeforeRound();
+    G.round++; econBeforeRound(); G.zoneSeed = Math.random(); G.zoneOn = SETTINGS.zone !== false;
     clearCombat();
     if (G.mode !== 'mp') setMap(G.matchMap || 'duel');
     WORLD.bounds = WORLD.map.bounds;
@@ -7731,6 +7736,7 @@ const GAME = {
     G.state = 'post'; G.postT = 7; // 라운드 사이 쉬는 시간 (마무리 모션 끝까지 보이게 3초 늘림) PLAYER.trigger = false; HUD.showDealt(true);
   },
   goLive() {
+    zoneStart();
     G.state = 'live'; AU.beep(990, 0.25, 0.3); HUD.message('전투 시작!', '', 1.2); econCloseShop(true); if (econOn() && PLAYER.w && WEAPONS[PLAYER.w.id].side && econPrimCount(PLAYER) > 0 && PLAYER.mode === 'gun') PLAYER.equip(0, true);
     if (G.menuOpen && $('loadout').style.display !== 'none') closeLoadout(true);
     if (G.mode === 'mp' && NET.host) netSend({ t: 'go' });
@@ -7784,6 +7790,7 @@ const GAME = {
   },
   update(dt) {
     try { econTick(dt); } catch (e) {}
+    try { zoneTick(dt); } catch (e) { console.warn(e); }
     const mpClient = G.mode === 'mp' && !NET.host;
     if (G.state === 'pre') {
       if (!G.menuOpen || G.mode === 'mp') G.preT -= dt;
@@ -8077,6 +8084,7 @@ function frame() {
   if (playing) safe('cam', () => updatePlayerCamera(dt || 0.0001));
   else VM.root.visible = false;
   if (window.__camOverride && playing) { const o = window.__camOverride; camera.position.set(...o.pos); camera.lookAt(...o.look); VM.root.visible = false; } // 테스트용 카메라
+  safe('kc', () => { kcRecord(dt || 0); kcApply(dt || 0); });
   safe('hud', () => HUD.update(dt));
   safe('warm', () => skinWarmTick(dt || 0));
   // 그림자: '높음'이 아니면 두 프레임에 한 번만 다시 그려요 (그림자 그리기가 제일 무거워요)
@@ -8197,6 +8205,7 @@ function clearCombat() {
   for (const s of WORLD.smokes) for (const p of s.puffs) scene.remove(p.sprite); WORLD.smokes.length = 0;
   for (const d of decals) if (d) d.position.y = -100;
   if (typeof econClearPickups === 'function') econClearPickups();
+  if (typeof zoneClear === 'function') { zoneClear(); kcStop(); }
 }
 // ---- 타겟 연습 ----
 const TP_DIFF = { easy: { name: '쉬움', life: 3.0, gap: 0.5 }, medium: { name: '보통', life: 1.6, gap: 0.35 }, hard: { name: '어려움', life: 0.95, gap: 0.25 } };
@@ -8805,6 +8814,7 @@ function renderLobby() {
   if (!L.players.length) { box.style.display = 'none'; return; }
   box.style.display = 'block';
   const armBtns = L.econ && !L.dm ? '<span style="color:#9aa4ad;font-size:12px">경제 모드: 상점에서 사요</span>' : ['없음', '1레벨', '2레벨', '3레벨'].map((n, i) => `<button class="${(L.armor ?? SETTINGS.armor) === i ? 'on' : ''}" data-armor="${i}" ${host ? '' : 'disabled'}>${n}</button>`).join('');
+  const zoneRow = L.dm ? '' : `<div class="attrow"><span>자기장·보급</span><button class="${L.zone !== false ? 'on' : ''}" data-zone="1" ${host ? '' : 'disabled'}>켜기</button><button class="${L.zone === false ? 'on' : ''}" data-zone="0" ${host ? '' : 'disabled'}>끄기</button></div>`;
   const ecoRow = L.dm ? '' : `<div class="attrow"><span>경제 모드</span><button class="${!L.econ ? 'on' : ''}" data-econ="0" ${host ? '' : 'disabled'}>끄기 (총 골라서 시작)</button><button class="${L.econ ? 'on' : ''}" data-econ="1" ${host ? '' : 'disabled'}>켜기 (돈으로 사기)</button></div>`;
   const sizeBtns = [1, 2, 3, 4].map(n => `<button class="${!L.ffa && L.size === n ? 'on' : ''}" data-size="${n}" ${host ? '' : 'disabled'}>${n}대${n}</button>`).join('')
     + `<button class="${L.ffa && !L.dm ? 'on' : ''}" data-ffa="1" ${host ? '' : 'disabled'}>개인전 1v1v1v1</button>`
@@ -8824,7 +8834,7 @@ function renderLobby() {
     for (let i = L.players.length; i < N; i++) col += `<div class="pl empty">빈 자리${host ? `<button data-addbot="0">＋ AI 넣기</button>` : ''}</div>`;
     col += '</div>';
     const ok2 = L.players.length >= 2;
-    box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div>${ecoRow}<div class="teams">${col}</div>`
+    box.innerHTML = `<div class="attrow"><span>경기 방식</span>${sizeBtns}</div><div class="attrow"><span>맵</span>${mapBtns}</div><div class="attrow"><span>헬멧·조끼</span>${armBtns}</div>${ecoRow}${zoneRow}<div class="teams">${col}</div>`
       + (host ? `<div class="row" style="margin:12px 0 0"><button class="btn" id="mp-startgame">게임 시작</button><button class="btn sub" id="mp-fillbots">빈자리 모두 AI로 채우기</button><span class="hint">${ok2 ? '사람이 부족해도 그대로 시작할 수 있어요 (빈자리는 비워 둬도 돼요)' : '혼자여도 시작할 수 있어요 · AI는 자동으로 들어오지 않아요 (원하면 AI 추가 버튼)'}</span></div>`
         : `<div class="hint" style="margin-top:10px">방장이 게임을 시작하면 바로 들어가요</div>`);
     return;
@@ -8885,13 +8895,13 @@ function netNextRound() {
     const z = (team === 0) !== flip ? -SZ : SZ;
     ps.forEach((p, i) => { const x = (i - (ps.length - 1) / 2) * gap + rand(-0.5, 0.5); spawns[p.id] = [+x.toFixed(2), z, z < 0 ? Math.PI : 0]; });
   }
-  const m = { t: 'round', round, score: G.score, spawns, players: L.players, armor: L.armor ?? SETTINGS.armor, winTo: G.winTo, map, ffa: !!L.ffa, dm: !!L.dm, econ: !!L.econ && !L.dm };
+  const m = { t: 'round', round, score: G.score, spawns, players: L.players, armor: L.armor ?? SETTINGS.armor, winTo: G.winTo, map, ffa: !!L.ffa, dm: !!L.dm, econ: !!L.econ && !L.dm, zone: L.zone !== false, zs: Math.random() };
   NET.lastRound = m; netSend(m); applyRound(m);
 }
 function applyRound(m) {
   NET.active = true; G.mode = 'mp'; setMap(m.map || 'arena');
   for (const id of ['start', 'mp', 'end']) $(id).style.display = 'none';
-  SETTINGS.armor = m.armor; G.winTo = m.winTo; G.score = m.score.slice(); ECON.on = !!m.econ && !m.dm; NET.lobby.econ = !!m.econ;
+  SETTINGS.armor = m.armor; G.winTo = m.winTo; G.score = m.score.slice(); ECON.on = !!m.econ && !m.dm; NET.lobby.econ = !!m.econ; G.zoneOn = m.zone !== false; G.zoneSeed = m.zs || 0.5;
   NET.lobby.players = m.players; NET.lobby.ffa = !!m.ffa; NET.lobby.dm = !!m.dm;
   const meP = m.players.find(p => p.id === NET.id); G.myTeam = meP ? meP.team : 0; PLAYER.team = G.myTeam;
   // 나간 사람 정리, 새 사람 만들기
@@ -8990,6 +9000,7 @@ function netRecv(m) {
     case 'left': { const r = REMOTES[m.id]; if (r) HUD.addFeed(`<span class="en">${esc(r.name)}</span> <i>나갔어요</i>`); removeRemote(m.id); break; }
     case 'bye': if (from === 'h') netLost(); else if (NET.host) playerLeft(from); break;
     case 'pk+': case 'pk-': econNet(m); break;
+    case 'crOpen': zoneNet(m); break;
     case 'lo': { const r = REMOTES[from]; if (r) { r.knifeSk = m.ks || null; r.iceLong = !!m.kl; r.setLoadout(m.list); r.equip(0, true); } break; }
     case 'sb': { for (const s of m.a) { s.t = 'st'; s.to = '*'; netRecv(s); } break; } // 중계 서버: 여러 캐릭터 상태를 한 번에
     case 'st': {
@@ -9200,6 +9211,7 @@ function setupMP() {
       broadcastLobby();
     }
     if (t.dataset.map) { L.map = t.dataset.map; broadcastLobby(); }
+    if (t.dataset.zone !== undefined) { L.zone = t.dataset.zone === '1'; broadcastLobby(); }
     if (t.dataset.econ !== undefined) { L.econ = t.dataset.econ === '1'; broadcastLobby(); }
     if (t.dataset.armor !== undefined) { L.armor = +t.dataset.armor; SETTINGS.armor = L.armor; try { saveSettings && saveSettings(); } catch (e) {} broadcastLobby(); }
     if (t.dataset.swap) { const p = L.players.find(x => x.id === t.dataset.swap); if (p) { p.team = 1 - p.team; autoSize(); broadcastLobby(); } }
@@ -15332,7 +15344,7 @@ const ECON_PRICE = {
   s1897: 1100, s686: 1200, s12k: 1600, o12: 1700, dbs: 2000,
   m16: 2500, famas: 2600, qbz: 2700, g36c: 2700, scar: 2800, akm: 2900, mk47: 2900, m416: 3000, ace32: 3000, beryl: 3100, aug: 3800, groza: 4000,
   vss: 2500, mini14: 2600, qbu: 2600, sks: 2900, mk12: 3000, slr: 3300, dragunov: 3400, mk14: 4500,
-  win94: 1800, kar98k: 3800, mosin: 3800, m24: 4000, awm: 5200, lynx: 5800,
+  win94: 1800, kar98k: 3800, mosin: 3800, m24: 4000, awm: 5200, lynx: 7000,
   dp28: 3200, m249: 4200, mg3: 4500, crossbow: 2400,
 };
 const ECON_ARMOR = { helmet: [0, 400, 800, 1400], vest: [0, 400, 900, 1500] };
@@ -15499,7 +15511,7 @@ function econNearest(p) {
 // 07_player 의 키 처리에서 불러요
 function econInput(p, P) {
   if (P.KeyH) econDropCurrent(p);
-  if (!PICKUPS.length || p.dead || !econOn()) return;
+  if (!PICKUPS.length || p.dead || G.mode === 'range') return;
   for (const q of PICKUPS) if (q.mine && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 2.2) q.mine = false;
   const pk = econNearest(p); if (!pk) return;
   if (P.KeyF || (econCanAuto(p, pk) && !pk.mine)) econPickup(p, pk);
@@ -15553,11 +15565,11 @@ function econHudEls() {
   return ECON_EL;
 }
 function econTick(dt) {
-  const E = econHudEls(), on = econOn() && isPlaying() && PLAYER.econ;
+  const E = econHudEls(), on = econOn() && isPlaying() && PLAYER.econ, onP = isPlaying() && G.mode !== 'range';
   const txt = on ? econFmt(PLAYER.econ.money) : '';
   if (txt !== E.last) { E.last = txt; E.m.textContent = txt; E.m.style.display = txt ? 'block' : 'none'; }
   let kt = '';
-  if (on && !PLAYER.dead && PICKUPS.length) { const pk = econNearest(PLAYER); if (pk) kt = `<kbd>F</kbd>${WEAPONS[pk.e.id].name} 줍기`; }
+  if (onP && !PLAYER.dead && PICKUPS.length) { const pk = econNearest(PLAYER); if (pk) kt = `<kbd>F</kbd>${WEAPONS[pk.e.id].name} 줍기`; }
   if (kt !== E.lastK) { E.lastK = kt; E.k.innerHTML = kt; E.k.style.display = kt ? 'block' : 'none'; }
   if (ECON.open && G.state === 'pre') { const c = E.s.querySelector('#econ-cd'); if (c) c.textContent = `시작까지 ${Math.max(0, Math.ceil(G.preT))}초`; }
 }
@@ -15697,10 +15709,313 @@ function econSniperBody(id, base, victim) {
 
 // ---------- 설정: 봇전 경제 모드 켜기/끄기 ----------
 (function econSettingUI() {
-  const sel = document.getElementById('set-econ'); if (!sel) return;
-  sel.value = SETTINGS.econ ? '1' : '0';
-  sel.addEventListener('change', () => { SETTINGS.econ = sel.value === '1'; try { saveSettings(); } catch (e) {} });
+  for (const [id, key, def] of [['set-econ', 'econ', false], ['set-zone', 'zone', true], ['set-killcam', 'killcam', true]]) {
+    const sel = document.getElementById(id); if (!sel) continue;
+    sel.value = (SETTINGS[key] ?? def) ? '1' : '0';
+    sel.addEventListener('change', () => { SETTINGS[key] = sel.value === '1'; try { saveSettings(); } catch (e) {} });
+  }
 })();
+
+// ================= 자기장 + 보급 상자 (배그처럼) =================
+// 전투 시작 30초 뒤부터 파란 자기장이 3번에 걸쳐 줄어들어요. 밖에 있으면 피가 닳아요 (갈수록 더 아프게).
+// 40초쯤 하늘에서 낙하산 보급 상자가 떨어져요. F로 열면 보급총(AWM·그로자·Mk14 등) + 3레벨 조끼.
+// 멀티: 방장이 라운드마다 정한 씨앗(zs)으로 모두 같은 자기장·같은 상자 위치를 계산해요.
+const ZONE = { on: false, wall: null, ring: null, sched: null, dmgT: 0, crate: null };
+const ZONE_START = 30, CRATE_T = 40;
+const CRATE_GUNS = ['awm', 'groza', 'mk14', 'aug', 'm249', 'mg3', 'p90'];
+function zoneRng(seed) { let a = (seed * 4294967296) >>> 0 || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function zoneEnabled() { return G.zoneOn !== false && (G.mode === 'arena' || (G.mode === 'mp' && !isDM())); }
+// 자기장 일정: [시작초, 끝초, 시작 원, 끝 원, 피해/초]
+function zoneBuild(seed) {
+  const B = WORLD.bounds, R = zoneRng(seed), cx0 = (B.minX + B.maxX) / 2, cz0 = (B.minZ + B.maxZ) / 2;
+  const hw = (B.maxX - B.minX) / 2, hd = (B.maxZ - B.minZ) / 2, R0 = Math.hypot(hw, hd) + 4;
+  const fx = cx0 + (R() * 2 - 1) * hw * 0.4, fz = cz0 + (R() * 2 - 1) * hd * 0.4; // 마지막 원 가운데
+  const c1 = { x: cx0 + (fx - cx0) * 0.5, z: cz0 + (fz - cz0) * 0.5, r: Math.max(14, R0 * 0.45) };
+  const c2 = { x: fx, z: fz, r: Math.max(7, R0 * 0.2) }, c3 = { x: fx, z: fz, r: 2.5 }, c0 = { x: cx0, z: cz0, r: R0 };
+  const ph = [[ZONE_START, ZONE_START + 25, c0, c1, 3], [ZONE_START + 40, ZONE_START + 60, c1, c2, 6], [ZONE_START + 70, ZONE_START + 90, c2, c3, 12]];
+  // 보급 상자 떨어질 곳: 두 번째 원 안의 땅 (상자 위 말고 바닥)
+  let cp = null;
+  for (let i = 0; i < 16; i++) { const a = R() * Math.PI * 2, d = Math.sqrt(R()) * c2.r * 0.8, x = c2.x + Math.cos(a) * d, z = c2.z + Math.sin(a) * d;
+    if (x < B.minX + 2 || x > B.maxX - 2 || z < B.minZ + 2 || z > B.maxZ - 2) continue;
+    const y = groundAt(x, z, 0.7, 60, 99); cp = { x, z, y }; if (y < 0.2) break; }
+  if (!cp) cp = { x: fx, z: fz, y: groundAt(fx, fz, 0.7, 60, 99) };
+  return { ph, c0, c3, crate: cp, gun: CRATE_GUNS[Math.floor(R() * CRATE_GUNS.length)] };
+}
+// 지금(t초) 자기장 원과, 다음에 줄어들 원
+function zoneAt(t) {
+  const S = ZONE.sched; let cur = S.c0, next = S.ph[0][3], dps = 0, phase = 0, left = 0, shrinking = false;
+  for (let i = 0; i < S.ph.length; i++) {
+    const [t0, t1, a, b, d] = S.ph[i];
+    if (t < t0) { cur = a; next = b; left = t0 - t; dps = i ? S.ph[i - 1][4] : 0; phase = i; break; }
+    if (t < t1) { const k = (t - t0) / (t1 - t0); cur = { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, r: a.r + (b.r - a.r) * k }; next = b; dps = d; left = t1 - t; phase = i; shrinking = true; break; }
+    cur = b; next = S.ph[i + 1] ? S.ph[i + 1][3] : b; dps = d; phase = i + 1; left = S.ph[i + 1] ? S.ph[i + 1][0] - t : 0;
+  }
+  return { cur, next, dps, phase, left, shrinking };
+}
+function zoneOutside(a, z) { return Math.hypot(a.pos.x - z.cur.x, a.pos.z - z.cur.z) > z.cur.r; }
+
+// ---------- 보이는 것 ----------
+function zoneMakeVisuals() {
+  if (ZONE.wall) return;
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const x = cv.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(60,140,255,0)'); g.addColorStop(0.55, 'rgba(60,140,255,0.55)'); g.addColorStop(1, 'rgba(120,190,255,0.95)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 256); x.fillStyle = 'rgba(200,230,255,0.35)'; for (let i = 0; i < 256; i += 16) x.fillRect(0, i, 64, 3);
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(40, 1);
+  ZONE.wm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, color: 0x6aa8ff });
+  ZONE.wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 40, 96, 1, true), ZONE.wm); ZONE.wall.position.y = 18; ZONE.wall.renderOrder = 5; ZONE.wall.frustumCulled = false;
+  ZONE.ring = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 128), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  ZONE.ring.rotation.x = -Math.PI / 2; ZONE.ring.position.y = 0.08; ZONE.ring.frustumCulled = false;
+  ZONE.wall.visible = ZONE.ring.visible = false; scene.add(ZONE.wall); scene.add(ZONE.ring);
+  const st = document.createElement('style');
+  st.textContent = `#zone-hud{position:fixed;left:50%;top:104px;transform:translateX(-50%);font:700 14px system-ui,sans-serif;color:#cfe3ff;text-shadow:0 1px 3px #000;pointer-events:none;display:none;z-index:6;text-align:center;line-height:1.5}
+#zone-hud .out{color:#ff6a5a;font-size:17px;font-weight:900}#zone-hud .cr{color:#ffd24a}
+#zone-tint{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(40,90,255,0) 45%,rgba(40,90,255,.38) 100%);opacity:0;transition:opacity .3s;z-index:3}`;
+  document.head.appendChild(st);
+  ZONE.hud = document.createElement('div'); ZONE.hud.id = 'zone-hud'; document.body.appendChild(ZONE.hud);
+  ZONE.tint = document.createElement('div'); ZONE.tint.id = 'zone-tint'; document.body.appendChild(ZONE.tint);
+}
+function zoneClear() {
+  ZONE.on = false; ZONE.sched = null; ZONE.lastHud = ''; ZONE.crateDone = false;
+  if (ZONE.wall) { ZONE.wall.visible = ZONE.ring.visible = false; ZONE.hud.style.display = 'none'; ZONE.tint.style.opacity = 0; }
+  crateClear();
+}
+// 전투 시작할 때 (goLive)
+function zoneStart() {
+  zoneClear(); G.liveT = 0;
+  if (!zoneEnabled()) return;
+  zoneMakeVisuals();
+  ZONE.sched = zoneBuild(G.zoneSeed || Math.random()); ZONE.on = true; ZONE.dmgT = 0;
+}
+function zoneTick(dt) {
+  if (!ZONE.on || !ZONE.sched) return;
+  if (G.state === 'menu' || G.state === 'pre' || G.state === 'over') { zoneClear(); return; }
+  if (G.state === 'live') G.liveT = (G.liveT || 0) + dt;
+  const t = G.liveT || 0, z = zoneAt(t);
+  // 벽과 다음 원
+  ZONE.wall.visible = t > ZONE_START - 10; ZONE.wall.position.set(z.cur.x, 18, z.cur.z); ZONE.wall.scale.set(z.cur.r, 1, z.cur.r);
+  ZONE.wm.map.repeat.x = Math.max(8, Math.round(z.cur.r * 0.6)); ZONE.wm.map.offset.y = (performance.now() / 4000) % 1;
+  ZONE.ring.visible = ZONE.wall.visible && z.next.r < z.cur.r - 0.5; ZONE.ring.position.set(z.next.x, 0.08, z.next.z); ZONE.ring.scale.setScalar(z.next.r);
+  // 밖에 있으면 1초마다 피해 (내 캐릭터 + 내가 움직이는 AI)
+  if (G.state === 'live' && z.dps > 0 && (ZONE.dmgT -= dt) <= 0) {
+    ZONE.dmgT = 1;
+    const mine = G.mode === 'mp' ? [PLAYER].concat(NET.host ? Object.values(NET.bots) : []) : [PLAYER, BOT];
+    for (const a of mine) if (a && !a.dead && !a.gone && zoneOutside(a, z)) { a.damage(z.dps, null, { weapon: '자기장', zone: true }); if (a === PLAYER) { HUD.hurtV = Math.max(HUD.hurtV || 0, 0.25); AU.click(0.12, 220); } }
+  }
+  // 화면 글자
+  const out = !PLAYER.dead && zoneOutside(PLAYER, z), mmss = (s) => `${Math.floor(s / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
+  let h = '';
+  if (t < ZONE_START) h = `자기장 ${mmss(ZONE_START - t)} 뒤 시작`;
+  else if (z.shrinking) h = `자기장이 줄어들고 있어요 · ${mmss(z.left)}`;
+  else if (z.left > 0) h = `다음 자기장 ${mmss(z.left)}`;
+  if (out) { const d = Math.max(0, Math.hypot(PLAYER.pos.x - z.cur.x, PLAYER.pos.z - z.cur.z) - z.cur.r); h = `<span class="out">자기장 밖! 안으로 ${Math.ceil(d)}m</span><br>` + h; }
+  const C = ZONE.crate; if (C && !C.opened && !PLAYER.dead) h += `<br><span class="cr">📦 보급 상자 ${Math.round(Math.hypot(C.x - PLAYER.pos.x, C.z - PLAYER.pos.z))}m${C.landed ? '' : ' (떨어지는 중)'}</span>`;
+  if (h !== ZONE.lastHud) { ZONE.lastHud = h; ZONE.hud.innerHTML = h; ZONE.hud.style.display = h ? 'block' : 'none'; }
+  ZONE.tint.style.opacity = out ? 1 : 0;
+  crateTick(dt, t);
+}
+// AI: 다음 원 밖이면 안쪽으로 달려가요
+function zoneBotGoal(b) {
+  if (!ZONE.on || !ZONE.sched || G.state !== 'live') return null;
+  const t = G.liveT || 0; if (t < ZONE_START - 8) return null;
+  const z = zoneAt(t), c = z.next, d = Math.hypot(b.pos.x - c.x, b.pos.z - c.z);
+  if (d < c.r * 0.85) return null;
+  const k = c.r * 0.5 / Math.max(d, 0.01);
+  return new V3(c.x + (b.pos.x - c.x) * k, 0, c.z + (b.pos.z - c.z) * k);
+}
+
+// ---------- 보급 상자 ----------
+function crateBuild() {
+  const g = new THREE.Group(), box = new THREE.Group(); g.add(box);
+  const red = new THREE.MeshStandardMaterial({ color: 0x9a2418, roughness: 0.7 }), blue = new THREE.MeshStandardMaterial({ color: 0x2a5aa8, roughness: 0.6 }),
+    metal = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.4, metalness: 0.7 }), glow = new THREE.MeshBasicMaterial({ color: 0xffd24a });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), red); body.position.y = 0.35; body.castShadow = true; box.add(body);
+  for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.82), blue); p.position.set(sx * 0.42, 0.35, 0); box.add(p); }
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.82), metal); band.position.y = 0.55; box.add(band);
+  const lid = new THREE.Group(); lid.position.set(0, 0.7, -0.4); const lm = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.08, 0.82), red); lm.position.z = 0.4; lid.add(lm); box.add(lid);
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), glow); light.position.set(0, 0.78, 0); box.add(light);
+  // 낙하산
+  const chute = new THREE.Group(); chute.position.y = 4.2;
+  const can = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), new THREE.MeshStandardMaterial({ color: 0xd84a3a, roughness: 0.8, side: THREE.DoubleSide }));
+  can.scale.y = 0.55; chute.add(can);
+  const lineM = new THREE.LineBasicMaterial({ color: 0x333333 });
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; const geo = new THREE.BufferGeometry().setFromPoints([new V3(Math.cos(a) * 1.75, 0.85, Math.sin(a) * 1.75), new V3(Math.cos(a) * 0.35, -3.4, Math.sin(a) * 0.25)]); chute.add(new THREE.Line(geo, lineM)); }
+  g.add(chute);
+  return { g, box, lid, light, chute };
+}
+function crateSpawn() {
+  const S = ZONE.sched, c = S.crate, m = crateBuild();
+  m.g.position.set(c.x, c.y + 45, c.z); scene.add(m.g);
+  ZONE.crate = { ...c, m, landed: false, opened: false, smokeT: 0, puffs: [], gun: S.gun };
+  HUD.message('📦 보급 상자!', '하늘에서 보급 상자가 떨어지고 있어요 · F로 열어요', 3);
+  try { AU.beep(660, 0.15, 0.2); setTimeout(() => AU.beep(880, 0.2, 0.2), 180); } catch (e) {}
+}
+function crateClear() {
+  const C = ZONE.crate; if (!C) return;
+  scene.remove(C.m.g); for (const p of C.puffs) scene.remove(p.s);
+  ZONE.crate = null;
+}
+let CRATE_PUFF_TEX = null;
+function crateTick(dt, t) {
+  if (!ZONE.crate && t >= CRATE_T && !ZONE.crateDone && G.state === 'live') { ZONE.crateDone = true; crateSpawn(); }
+  const C = ZONE.crate; if (!C) return;
+  const g = C.m.g;
+  if (!C.landed) {
+    g.position.y = C.y + Math.max(0, 45 - (t - CRATE_T) * 4.2); // 시간으로 정해서 모두 같은 때 떨어져요 g.rotation.y += dt * 0.4; g.rotation.z = Math.sin(performance.now() / 600) * 0.05;
+    if (g.position.y <= C.y + 0.001) { C.landed = true; g.rotation.z = 0; C.m.chute.visible = false; try { AU.thud ? AU.thud(new V3(C.x, C.y, C.z)) : AU.click(0.4, 120); } catch (e) {} }
+  }
+  C.m.light.visible = (performance.now() % 700) < 350 && !C.opened;
+  // 빨간 연기 (멀리서도 보이게)
+  if (C.landed && !C.opened && (C.smokeT -= dt) <= 0 && C.puffs.length < 40) {
+    C.smokeT = 0.12;
+    if (!CRATE_PUFF_TEX) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); CRATE_PUFF_TEX = new THREE.CanvasTexture(cv); }
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: CRATE_PUFF_TEX, color: 0xff4a3a, transparent: true, opacity: 0.6, depthWrite: false }));
+    s.position.set(C.x + rand(-0.2, 0.2), C.y + 0.9, C.z + rand(-0.2, 0.2)); s.scale.setScalar(0.8); scene.add(s); C.puffs.push({ s, t: 0 });
+  }
+  C.puffs = C.puffs.filter(p => { p.t += dt; p.s.position.y += dt * 2.2; p.s.position.x += dt * 0.5; p.s.scale.setScalar(0.8 + p.t * 1.6); p.s.material.opacity = Math.max(0, 0.6 * (1 - p.t / 4.5)); if (p.t > 4.5) { scene.remove(p.s); p.s.material.dispose(); return false; } return true; });
+  if (C.opened && (C.lidK || 0) < 1) { C.lidK = Math.min(1, (C.lidK || 0) + dt * 3); C.m.lid.rotation.x = -C.lidK * 1.9; }
+}
+function crateNear(p) { const C = ZONE.crate; return C && C.landed && !C.opened && !p.dead && Math.hypot(C.x - p.pos.x, C.z - p.pos.z) < 2.2 && Math.abs(C.y - p.pos.y) < 1.8; }
+function crateOpen(p) {
+  const C = ZONE.crate; C.opened = true;
+  if (G.mode === 'mp' && NET.active) netSend({ t: 'crOpen' });
+  const id = C.gun, repl = p.mode === 'gun' && p.w && !WEAPONS[p.w.id].side ? p.cur : 0;
+  const old = econGive(p, { id, att: fullAttachments(id), sk: typeof skinFor === 'function' ? skinFor(id) : null }, repl);
+  if (old && !(old.id === 'p92' && !old.sk)) econDrop(p, old, 0, 1500);
+  p.vest = { lv: 3, dur: ARMOR.vest.dur[3] }; p.soldier.setArmor(p.helmet.lv, 3);
+  HUD.message(`📦 ${WEAPONS[id].name} 획득!`, '3레벨 조끼도 입었어요', 2.5, 'win');
+  try { AU.beep(990, 0.12, 0.25); setTimeout(() => AU.beep(1320, 0.2, 0.25), 120); } catch (e) {}
+}
+// 07_player 키 처리에서 불러요 (F를 상자가 먼저 써요)
+function zoneInput(p, P) {
+  if (P.KeyF && crateNear(p)) { crateOpen(p); P.KeyF = false; }
+}
+function zoneNet(m) {
+  if (m.t === 'crOpen' && ZONE.crate) { ZONE.crate.opened = true; if (!ZONE.crate.landed) { ZONE.crate.landed = true; ZONE.crate.m.g.position.y = ZONE.crate.y; ZONE.crate.m.chute.visible = false; } }
+}
+
+// ================= 킬캠: 죽으면 나를 쓰러뜨린 사람 어깨 너머로 마지막 몇 초를 다시 봐요 =================
+// 매 프레임 모든 캐릭터의 위치·자세(animate에 넘긴 값)를 5초만큼 기록해 두고, 죽으면 그걸 다시 틀어요.
+// 다시 트는 동안에는 진짜 캐릭터의 자세 계산(animate)을 잠깐 멈추고 기록된 자세를 씌워요.
+const KC = { buf: [], shots: [], active: false, recT: 0, pending: null, tr: [], clock: 0 }; // clock: 게임 화면 시간 (초)
+const KC_BACK = 3.6, KC_AFTER = 0.5, KC_DELAY = 0.9;
+function kcEnabled() { return SETTINGS.killcam !== false && (G.mode === 'arena' || (G.mode === 'mp' && !isDM())); }
+// 매 프레임 (그리기 직전): 기록
+function kcRecord(dt) {
+  KC.clock += dt;
+  if (KC.active) return;
+  if (G.state !== 'live' && G.state !== 'post') { if (KC.buf.length) KC.buf.length = 0; KC.shots.length = 0; return; }
+  const now = KC.clock;
+  if (now - KC.recT >= 1 / 30 - 1e-4) {
+    KC.recT = now;
+    const fr = { t: now, a: [] };
+    for (const a of ACTORS) {
+      if (!a || a.gone || !a.soldier) continue;
+      const r = a.soldier.root;
+      fr.a.push({ a, p: r.position.clone(), ry: r.rotation.y, st: a.soldier._st ? { ...a.soldier._st } : null, vis: r.visible, dead: !!a.dead,
+        eye: a.eyePos ? a.eyePos.clone() : r.position.clone().setY(r.position.y + 1.5), yaw: a.yaw, pitch: a.pitch || 0, gun: a.soldier.gunMount && a.soldier.gunMount.children[0] || null });
+    }
+    KC.buf.push(fr);
+  }
+  while (KC.buf.length && KC.buf[0].t < now - KC_BACK - KC_AFTER - 1) KC.buf.shift();
+  while (KC.shots.length && KC.shots[0].t < now - KC_BACK - KC_AFTER - 1) KC.shots.shift();
+  if (KC.pending && now >= KC.pending.at) { const p = KC.pending; KC.pending = null; kcStart(p.killer, p.t0, p.info); }
+}
+function kcOnShot(owner, origin, dir) { if (owner && !KC.active && (G.state === 'live' || G.state === 'post')) KC.shots.push({ t: KC.clock, owner, o: origin.clone(), d: dir.clone() }); }
+// 내가 쓰러졌을 때 (06_actor die)
+function kcOnDeath(victim, killer, info) {
+  if (victim !== PLAYER || !killer || killer === victim || !killer.soldier || !kcEnabled()) return;
+  const now = KC.clock;
+  KC.pending = { killer, t0: now, info, at: now + KC_DELAY };
+}
+function kcStart(killer, tDeath, info) {
+  if (!KC.buf.length || killer.gone) return;
+  const from = Math.max(KC.buf[0].t, tDeath - KC_BACK), to = Math.min(KC.buf[KC.buf.length - 1].t, tDeath + KC_AFTER);
+  if (to - from < 0.8) return;
+  // 지금 모습을 저장해 뒀다가 끝나면 돌려놔요
+  const save = [];
+  for (const a of ACTORS) if (a && a.soldier) save.push({ a, p: a.soldier.root.position.clone(), ry: a.soldier.root.rotation.y, vis: a.soldier.root.visible, st: a.soldier._st });
+  KC.cam = null; KC.active = true; KC.killer = killer; KC.from = from; KC.to = to; KC.tDeath = tDeath; KC.t = from; KC.save = save; KC.info = info; KC.shotI = 0;
+  KC.frames = KC.buf.filter(f => f.t >= from - 0.1 && f.t <= to + 0.1);
+  KC.shotList = KC.shots.filter(s => s.t >= from && s.t <= to);
+  kcUI(true, killer, info);
+}
+function kcStop() {
+  if (!KC.active) { KC.pending = null; return; }
+  KC.active = false; KC.pending = null;
+  for (const s of KC.save) { const r = s.a.soldier.root; r.position.copy(s.p); r.rotation.y = s.ry; r.visible = s.vis; if (s.st) try { s.a.soldier.animate(s.st, 1); } catch (e) {} }
+  for (const x of KC.tr) x.m.visible = false; KC.tr.length = 0;
+  KC.buf.length = 0; KC.shots.length = 0;
+  kcUI(false);
+}
+// 매 프레임 (카메라 계산 뒤, 그리기 직전): 기록된 장면을 씌워요
+const KC_CAMS = [[1.9, 0.8, 0.35], [1.3, 0.95, 0.55], [0.7, 1.15, 0.8], [0.5, -0.9, 0.7], [0.4, 0, 1.3]];
+const _kcW = new V3(), _kcE = new V3(), _kcF = new V3(), _kcR = new V3(), _kcC = new V3(), _kcL = new V3();
+function kcApply(dt) {
+  if (!KC.active) return;
+  if (!G || (G.state !== 'live' && G.state !== 'post') || PLAYER.gone) { kcStop(); return; }
+  // 마지막 0.7초(쓰러지는 순간)는 천천히
+  const slow = KC.t > KC.tDeath - 0.5 && KC.t < KC.tDeath + 0.3;
+  KC.t += dt * (slow ? 0.35 : 1);
+  if (KC.t >= KC.to) { kcStop(); return; }
+  const F = KC.frames; let i = 0; while (i < F.length - 2 && F[i + 1].t < KC.t) i++;
+  const A = F[i], B = F[i + 1] || A, k = B.t > A.t ? clamp((KC.t - A.t) / (B.t - A.t), 0, 1) : 0;
+  let kE = null;
+  for (const ea of A.a) {
+    const eb = B.a.find(x => x.a === ea.a) || ea, r = ea.a.soldier.root;
+    r.position.lerpVectors(ea.p, eb.p, k);
+    let dy = eb.ry - ea.ry; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+    r.rotation.y = ea.ry + dy * k; r.visible = ea.vis || !ea.dead;
+    if (ea.st) try { ea.a.soldier.animate(k < 0.5 ? ea.st : eb.st, Math.min(dt, 0.05)); } catch (e) {}
+    if (ea.a === KC.killer) kE = { e: _kcE.lerpVectors(ea.eye, eb.eye, k), yaw: ea.yaw + (((eb.yaw - ea.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k, pitch: ea.pitch + (eb.pitch - ea.pitch) * k };
+  }
+  // 총알: 기록된 발사를 예광탄으로
+  while (KC.shotI < KC.shotList.length && KC.shotList[KC.shotI].t <= KC.t) {
+    const s = KC.shotList[KC.shotI++]; const m = getTracer(); m.visible = true; KC.tr.push({ m, o: s.o, d: s.d, age: 0 });
+  }
+  KC.tr = KC.tr.filter(x => { x.age += dt * (slow ? 0.35 : 1); const L = x.age * 350; if (L > 120) { x.m.visible = false; return false; }
+    const tip = _kcC.copy(x.o).addScaledVector(x.d, L); x.m.position.copy(tip); x.m.lookAt(_kcL.copy(tip).add(x.d)); x.m.scale.set(0.03, 0.03, Math.min(L, 3)); return true; });
+  // 카메라: 상대 어깨 너머
+  if (kE) {
+    const cp = Math.cos(kE.pitch), fw = _kcF.set(-Math.sin(kE.yaw) * cp, Math.sin(kE.pitch), -Math.cos(kE.yaw) * cp), rt = _kcR.set(Math.cos(kE.yaw), 0, -Math.sin(kE.yaw));
+    // 어깨 너머 자리 몇 군데 중 벽에 안 막히는 곳 (다 막히면 제일 멀리 빠지는 곳)
+    let best = null, bestT = -1;
+    for (const [bk, rr, up] of KC_CAMS) {
+      const w = _kcW.copy(kE.e).addScaledVector(fw, -bk).addScaledVector(rt, rr); w.y += up;
+      const d = _kcL.copy(w).sub(kE.e), Ld = d.length(); d.divideScalar(Ld || 1);
+      const hit = raycastWorld(kE.e, d, Ld + 0.25), tt = hit ? Math.max(0, hit.t - 0.25) / Ld : 1;
+      if (tt > bestT) { bestT = tt; best = _kcC.copy(kE.e).addScaledVector(d, Ld * Math.min(1, tt)); }
+      if (tt >= 1) break;
+    }
+    const want = KC.cam ? KC.cam.lerp(best, Math.min(1, dt * 8)) : (KC.cam = best.clone());
+    camera.position.copy(want); camera.lookAt(_kcL.copy(kE.e).addScaledVector(fw, 30)); if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+  }
+  VM.root.visible = false;
+  if (KC.ui) KC.ui.bar.style.width = `${clamp((KC.t - KC.from) / (KC.to - KC.from), 0, 1) * 100}%`;
+}
+function kcUI(on, killer, info) {
+  if (!KC.ui) {
+    const st = document.createElement('style');
+    st.textContent = `#killcam{position:fixed;inset:0;pointer-events:none;z-index:8;display:none}
+#killcam .lb{position:absolute;left:0;right:0;height:9vh;background:#000}#killcam .lb.t{top:0}#killcam .lb.b{bottom:0}
+#killcam .tag{position:absolute;top:calc(9vh + 14px);left:24px;font:900 22px system-ui,sans-serif;color:#ff5a4a;letter-spacing:2px;text-shadow:0 2px 6px #000}
+#killcam .who{position:absolute;bottom:calc(9vh + 18px);left:50%;transform:translateX(-50%);font:700 18px system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;text-align:center}
+#killcam .who b{color:#ff8a7a}#killcam .who small{display:block;color:#bbb;font-size:13px;font-weight:500;margin-top:4px}
+body.kc-on #hud>*:not(#feed),body.kc-on #zone-hud,body.kc-on #zone-tint,body.kc-on #econ-money,body.kc-on #econ-pick,body.kc-on #dealt{visibility:hidden!important}
+#killcam .pg{position:absolute;bottom:9vh;left:0;height:3px;background:#ff5a4a}`;
+    document.head.appendChild(st);
+    const el = document.createElement('div'); el.id = 'killcam';
+    el.innerHTML = '<div class="lb t"></div><div class="lb b"></div><div class="tag">● 킬캠</div><div class="who"></div><div class="pg"></div>';
+    document.body.appendChild(el); KC.ui = { el, who: el.querySelector('.who'), bar: el.querySelector('.pg') };
+  }
+  KC.ui.el.style.display = on ? 'block' : 'none';
+  document.body.classList.toggle('kc-on', !!on);
+  if (on) {
+    const d = info && info.dist ? ` · ${Math.round(info.dist)}m` : '', h = info && info.head ? ' · 헤드샷' : '';
+    KC.ui.who.innerHTML = `<b>${esc(killer.name || '상대')}</b> 시점<small>${esc(info && info.weapon || '')}${h}${d} · 스페이스: 건너뛰기</small>`;
+  }
+}
+// 스페이스로 건너뛰기
+addEventListener('keydown', (e) => { if (KC.active && e.code === 'Space') { kcStop(); e.preventDefault(); } });
 
 // ================= 시작 =================
 applyQuality();
@@ -15844,7 +16159,7 @@ const AUTH = { user: null, ready: false };
     console.warn('firebase', e && e.message);
   });
 })();
-window.__game = { step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { simStep(dt); updateFX(dt); fx.update(dt, camera); updatePlayerCamera(dt); INPUT.consume(); } }, G, PLAYER: () => PLAYER, BOT: () => BOT, REMOTES: () => REMOTES, netStartGame, GAME, CAM, INPUT, NET, RANGE, openLoadout, closeLoadout, camera, enterRange, netHost, netJoin };
+window.__game = { step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { simStep(dt); updateFX(dt); fx.update(dt, camera); updatePlayerCamera(dt); kcRecord(dt); kcApply(dt); INPUT.consume(); } }, G, PLAYER: () => PLAYER, BOT: () => BOT, REMOTES: () => REMOTES, netStartGame, GAME, CAM, INPUT, NET, RANGE, openLoadout, closeLoadout, camera, enterRange, netHost, netJoin };
 </script>
 </body>
 </html>
