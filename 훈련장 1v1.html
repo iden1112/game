@@ -1063,7 +1063,7 @@ safe-buffer/index.js:
 */
 </script>
 <script>'use strict';
-const GAME_BUILD = 195; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
+const GAME_BUILD = 196; // 게임 버전 번호 (올릴 때마다 1씩 올려요)
 // ================= 기본 도구 =================
 const V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
@@ -9112,6 +9112,7 @@ function netRecv(m) {
       if (REMOTES[from]) REMOTES[from].protUntil = 0;
       const r = REMOTES[from]; if (!r || !r.weapons.length) break;
       const w = r.weapons.find(x => x.id === m.id) || r.w;
+      if (VM.owner === r && w && w.stats) { const sr = w.stats.cat === 'SR' || w.stats.cat === 'SG'; VM.kick = Math.min(VM.kick + 0.055 * (sr ? 2.2 : 1), 0.16); VM.kickRot = Math.min(VM.kickRot + (sr ? 0.12 : 0.03), 0.35); } // 관전 1인칭: 친구가 쏘면 총이 튀어요
       const o = new V3().fromArray(m.o);
       for (const d of m.d) { spawnBullet(r, o, new V3().fromArray(d), w.stats, 0); BULLETS[BULLETS.length - 1].visual = true; }
       const muz = r.w && r.mode === 'gun' ? r.muzzleWorld(new V3()) : o;
